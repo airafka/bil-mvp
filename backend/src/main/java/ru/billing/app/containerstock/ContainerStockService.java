@@ -141,10 +141,10 @@ public class ContainerStockService {
                 from service_order_container sc
                 join service_order s on s.id = sc.service_order_id
                 join container c on c.id = sc.container_id
-                where s.status = 'SCHEDULED' and sc.result_status = 'PLANNED'
+                where s.status = 'SCHEDULED'
                   and sc.container_id in (%s) %s
                 group by s.id, s.number order by s.number
-                """.formatted(placeholders, dueOnly ? "and sc.plan_at < ((billing_today()+1)::timestamp at time zone 'Europe/Moscow')" : ""),
+                """.formatted(placeholders, dueOnly ? "and s.transferred_at <= billing_today()" : ""),
                 (rs, n) -> "По КТК " + rs.getString("container_codes")
                         + " ожидает выполнения заявка на смену собственника №" + rs.getLong("number") + ".",
                 lockedContainerIds.toArray());

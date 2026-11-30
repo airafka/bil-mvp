@@ -33,6 +33,7 @@ async function main() {
         effectiveDate: '2026-09-14', containerOwnerIds: [ownerId] }, 400);
     expectPeriods((await candidates('2026-09-15', x.a, x.b))[0], [receipt]);
     const applied = await x.transfer(containerId, x.b, '2026-09-15');
+    assert.equal((await details(applied)).order.status, 'DONE');
     const done = ['2026-09-15', applied, 'APPLIED'];
     const pending = await x.transfer(containerId, x.c, '2026-09-18');
     const later = await x.transfer(containerId, x.a, '2026-09-20');
@@ -46,9 +47,22 @@ async function main() {
     expectPeriods((await candidates('2026-09-16', x.b, x.a, draft.id))[0], sequence);
     expectPeriods((await details(draft.id)).containers[0], sequence);
     await api('/service-orders/' + draft.id, 'DELETE', undefined, 204);
-    await api('/service-orders/' + later + '/cancellation', 'POST');
+    async function cancelScheduled(id) {
+        const path = '/service-orders/' + id;
+        await api(path + '/cancellation', 'POST', undefined, 204);
+        await api(path, 'GET', undefined, 404);
+        const remaining = sql(`select (select count(*) from service_order where id='${id}')
+            + (select count(*) from service_order_container where service_order_id='${id}')
+            + (select count(*) from container_owner_history where order_type='SERVICE_ORDER' and order_id='${id}')
+            + (select count(*) from container_period where service_order_id='${id}')
+            + (select count(*) from outbound_data where entity_type='SERVICE_ORDER' and root_object_id='${id}')`);
+        assert.equal(remaining, '0', 'Отмена удаляет ожидающий документ и все его записи');
+    }
+    await api('/service-orders/' + pending + '/cancellation', 'POST', undefined, 409);
+    expectPeriods((await details(pending)).containers[0], sequence);
+    await cancelScheduled(later);
     expectPeriods((await details(pending)).containers[0], [receipt, done, plan]);
-    await api('/service-orders/' + pending + '/cancellation', 'POST');
+    await cancelScheduled(pending);
     const firstVisit = (await details(applied)).containers[0];
     expectPeriods(firstVisit, [receipt, done]);
 
@@ -59,10 +73,17 @@ async function main() {
     assert.notEqual(newVisit.containerVisitId, firstVisit.containerVisitId);
     expectPeriods(newVisit, [['2026-09-21', second.receiving, 'RECEIVING_ORDER']]);
     assert.deepEqual(await candidates('2026-09-20', x.a, x.b), []);
-    const newPlan = await x.transfer(containerId, x.b, '2026-09-23');
-    expectPeriods((await details(newPlan)).containers[0], [
-        ['2026-09-21', second.receiving, 'RECEIVING_ORDER'], ['2026-09-23', newPlan, 'PLANNED'],
-    ]);
+    const newReceipt = ['2026-09-21', second.receiving, 'RECEIVING_ORDER'];
+    const newDraft = await api('/service-orders', 'POST', { clientId: x.b, sourceClientId: x.a,
+        service: 'CHANGE_OWNER', effectiveDate: '2026-09-23', containerOwnerIds: [ownerId] }, 201);
+    const path = '/service-orders/' + newDraft.order.id;
+    assert.equal(newDraft.order.status, 'DRAFT');
+    expectPeriods(newDraft.containers[0], [newReceipt]);
+    const confirmed = await api(path + '/accept', 'POST');
+    assert.equal(confirmed.order.status, 'SCHEDULED');
+    expectPeriods(confirmed.containers[0], [newReceipt, ['2026-09-23', newDraft.order.id, 'PLANNED']]);
+    await cancelScheduled(newDraft.order.id);
+    expectPeriods((await candidates('2026-09-23', x.a, x.b))[0], [newReceipt]);
     expectPeriods((await details(applied)).containers[0], [receipt, done]);
     console.log('PASS: receipt-day boundary, applied and multiple planned periods, cancellation, create/edit pickers, separate visits and saved orders');
 }

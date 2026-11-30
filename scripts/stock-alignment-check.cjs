@@ -220,10 +220,9 @@ async function run(name) {
     await checkRefusal(combinedRoute, ownershipHold.order.number, second.containerName);
     assert.deepEqual(await Promise.all(containers.map(stock)), beforeConfirmation);
     assert.equal((await api(holdPath)).order.status, 'SCHEDULED');
-    assert.equal((await api(holdPath + '/cancellation', 'POST')).order.status, 'CANCELLED');
+    await api(holdPath + '/cancellation', 'POST', undefined, 204);
+    await api(holdPath, 'GET', undefined, 404);
     assert.equal((await api(routePath + '/confirm', 'POST', {})).route.status, 'ACCEPTED');
-    await api(holdPath + '/containers', 'PUT', [], 403);
-    await api(holdPath + '/accept', 'POST', undefined, 409);
     const cancelError = await cancel('receiving', receiving, 400);
     assert.equal(cancelError.errorMessage, 'ContainerStatus.CancelReceivingInShipping: [' + shipping.code + '; ' + groupedCodes + ']');
     await setDay(3);
@@ -301,7 +300,7 @@ async function run(name) {
     assert.deepEqual(await stock(second), beforeLoad);
     assert.deepEqual(await periods(second), beforeStorage);
     assert.equal((await api(loadHoldPath)).order.status, 'SCHEDULED');
-    await api(loadHoldPath + '/cancellation', 'POST');
+    await api(loadHoldPath + '/cancellation', 'POST', undefined, 204);
     await send(load, 'DONE');
     await send(load, 'DONE');
     assert.equal((await api('/shipping-orders/' + unnumbered.id)).status, 'DONE');
@@ -332,8 +331,10 @@ async function run(name) {
     const cancelled = await receiveBatch(1);
     const completePath = await schedule(complete.ids);
     const blockedPath = await schedule([...retained.ids, ...cancelled.ids]);
-    const chained = await api('/service-orders', 'POST', { service: 'CHANGE_OWNER', sourceClientId: target.id,
-        clientId: source.id, isDeferred: true, effectiveDate: day(6), containerOwnerIds: complete.ids }, 201);
+    const lastOwner = clients.find(client => client.id !== source.id && client.id !== target.id);
+    assert.ok(lastOwner, 'Expected a third owner for the second scheduled transfer');
+    const chained = await api('/service-orders', 'POST', { service: 'CHANGE_OWNER', sourceClientId: source.id,
+        clientId: lastOwner.id, isDeferred: true, effectiveDate: day(6), containerOwnerIds: complete.ids }, 201);
     const chainPath = '/service-orders/' + chained.order.id;
     assert.equal((await api(chainPath + '/accept', 'POST')).order.status, 'SCHEDULED');
     assert.equal((await api(completePath + '/cancellation', 'POST', undefined, 409)).code, 'OWNERSHIP_LATER_TRANSFER');
@@ -345,19 +346,16 @@ async function run(name) {
     assert.equal(completed.order.exportQueued, true);
     assert.match(completed.order.outboundDataId, /^[0-9a-f-]{36}$/);
     assert.equal(completed.order.exportExhausted, false);
-    assert.deepEqual(completed.containers.map(row => row.resultStatus), ['APPLIED', 'APPLIED']);
-    const pending = await api(blockedPath);
-    assert.equal(pending.order.status, 'CANCELLED');
-    assert.equal(pending.order.exportQueued, false);
-    assert.equal(pending.order.outboundDataId, undefined);
-    assert.ok(pending.containers.every(row => row.resultStatus === 'CANCELLED'));
-    await api(blockedPath + '/cancellation', 'POST', undefined, 409);
+    assert.equal(completed.containers.length, 2);
+    await api(blockedPath, 'GET', undefined, 404);
+    assert.equal((await stock(retained.rows[0])).clientId, source.id);
+    assert.equal((await periods(retained.rows[0])).length, 1);
     assert.equal((await stock(complete.rows[0])).clientId, target.id);
     assert.equal((await periods(complete.rows[0])).length, 2);
     assert.equal((await api(chainPath)).order.status, 'SCHEDULED');
     await setDay(6);
     await waitForTransfer(chainPath, state => state.order.status === 'DONE');
-    assert.equal((await stock(complete.rows[0])).clientId, source.id);
+    assert.equal((await stock(complete.rows[0])).clientId, lastOwner.id);
     assert.equal((await periods(complete.rows[0])).length, 3);
     const historical = await api('/container-storage-periods?query=' + encodeURIComponent(complete.rows[0].containerName) + '&asOf=' + day(4));
     assert.equal(historical.items.length, 1);

@@ -55,14 +55,16 @@ public class OwnershipOrderExporter {
         // Claim only an export row. A failed delivery blocks subsequent changes to the same container.
         var packets = jdbc.query("""
                 select e.id,e.root_object_id,e.payload from outbound_data e
+                join service_order current_order on current_order.id=e.root_object_id and current_order.status='DONE'
                 where e.entity_type='SERVICE_ORDER' and e.message_type='SERVICE_ORDER_CHAIN_PACKAGE'
                   and e.ready_at is not null and e.success is not true and e.attempts<5
                   and (e.last_attempt_at is null or
                        e.last_attempt_at + (5 * e.attempts + 1) * interval '1 minute' <= now() at time zone 'UTC')
                   and not exists (
                     select 1 from outbound_data prior
-                    join service_order_container a on a.service_order_id=prior.root_object_id and a.result_status='APPLIED'
-                    join service_order_container b on b.container_id=a.container_id and b.result_status='APPLIED'
+                    join service_order prior_order on prior_order.id=prior.root_object_id and prior_order.status='DONE'
+                    join service_order_container a on a.service_order_id=prior.root_object_id
+                    join service_order_container b on b.container_id=a.container_id
                     where prior.entity_type=e.entity_type and prior.message_type=e.message_type and prior.success is not true
                       and (prior.ready_at,prior.id)<(e.ready_at,e.id) and b.service_order_id=e.root_object_id
                   )

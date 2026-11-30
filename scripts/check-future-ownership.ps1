@@ -1,6 +1,6 @@
 # Restores the published fixture into a private tmpfs database and runs the future ownership check.
 [CmdletBinding()]
-param([switch]$SkipBuild, [switch]$MinuteCadence)
+param([switch]$SkipBuild, [switch]$MinuteCadence, [string]$BackendImage)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'docker-command.ps1')
@@ -36,10 +36,13 @@ $null = Get-Command node -ErrorAction Stop
 $names = @(Invoke-TestDocker ps -a --format '{{.Names}}')
 if (($names -contains $dbContainer) -or ($names -contains $backend) -or
     (@(Invoke-TestDocker network ls --format '{{.Name}}') -contains $network)) { throw 'The ownership test environment already exists.' }
-if (-not $SkipBuild) {
-    Invoke-TestDocker compose -p billing-mvp -f (Join-Path $root 'compose.yaml') build backend
+if (-not $BackendImage) {
+    if (-not $SkipBuild) {
+        Invoke-TestDocker compose -p billing-mvp -f (Join-Path $root 'compose.yaml') build backend
+    }
+    $BackendImage = 'billing-mvp-backend'
 }
-$image = Invoke-TestDocker image inspect --format '{{.Id}}' billing-mvp-backend
+$image = Invoke-TestDocker image inspect --format '{{.Id}}' $BackendImage
 $netId = $dbId = $backendId = $null
 $previousDocker = $env:DOCKER_EXE
 try {
@@ -61,8 +64,10 @@ try {
 
     $env:DOCKER_EXE = $docker
     $scenario = [Diagnostics.Stopwatch]::StartNew()
-    & node (Join-Path $PSScriptRoot 'future-ownership-source-check.cjs')
-    if ($LASTEXITCODE -ne 0) { throw "Ownership scenario failed (exit $LASTEXITCODE)." }
+    foreach ($script in @('future-ownership-source-check.cjs', 'ownership-visit-periods.cjs')) {
+        & node (Join-Path $PSScriptRoot $script)
+        if ($LASTEXITCODE -ne 0) { throw "$script failed (exit $LASTEXITCODE)." }
+    }
     Write-Host ('Ownership scenario: {0:N1} s' -f $scenario.Elapsed.TotalSeconds)
 } finally {
     $env:DOCKER_EXE = $previousDocker

@@ -1,6 +1,6 @@
 import { TableReveal } from '../components/TableReveal'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { RecordRow } from '../components/RecordRow'
 import { Notification } from '../components/Notification'
 import { ActionIcon } from '../components/ActionIcon'
@@ -32,10 +32,16 @@ function Pagination({ data, change }: { data: PagedResponse<unknown>; change: (p
 
 export function OwnershipOrderRegistryPage() {
   const { clock } = useApplicationClock()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const cancelledNumber = (location.state as { cancelledNumber?: number } | null)?.cancelledNumber
   const [data, setData] = useState<PagedResponse<OwnershipHeader> | null>(null)
   const [page, setPage] = useState(0), [error, setError] = useState('')
   const [deleting, setDeleting] = useState<OwnershipHeader | null>(null), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(cancelledNumber ? `Заявка №${cancelledNumber} отменена` : '')
+  useEffect(() => {
+    if (cancelledNumber) navigate(location.pathname, { replace: true, state: null })
+  }, [cancelledNumber, location.pathname, navigate])
   useEffect(() => { let active = true; getOwnershipOrders('', page).then(v => { if (active) setData(v) }).catch(e => { if (active) setError(errorText(e)) }); return () => { active = false } }, [page, revision, clock.date])
   const hasScheduled = data?.items.some(row => row.status === 'SCHEDULED')
   useEffect(() => {
@@ -140,6 +146,7 @@ export function OwnershipOrderCreatePage() {
 
 export function OwnershipOrderViewPage() {
   const { clock } = useApplicationClock()
+  const navigate = useNavigate()
   const [effectiveDate, setEffectiveDate] = useState('')
   const [isDeferred, setDeferred] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -203,10 +210,12 @@ export function OwnershipOrderViewPage() {
     } catch (e) { setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
   }
   async function cancel() {
-    if (lock.current) return
+    if (lock.current || !data) return
     lock.current = true; setBusy(true); setError(''); setMessage('')
-    try { apply(await cancelOwnershipOrder(ownershipOrderId)); setConfirmCancel(false); setMessage('Заявка отменена') }
-    catch (e) { setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
+    try {
+      await cancelOwnershipOrder(ownershipOrderId)
+      navigate('/service-orders', { replace: true, state: { cancelledNumber: data.order.number } })
+    } catch (e) { setConfirmCancel(false); setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
   }
   function toggle(id: string, checked: boolean) { setSelected(previous => { const next = new Set(previous); if (checked) next.add(id); else next.delete(id); return next }) }
   if (!data) return <section className="form-page"><div className="page-header"><h1>Смена собственника КТК</h1><CloseLink /></div>{error ? <Notification kind="error">{error}</Notification> : <p role="status">Загружаем заявку…</p>}</section>

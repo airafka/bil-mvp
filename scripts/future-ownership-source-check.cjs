@@ -5,6 +5,9 @@ const { init, api, clock, sql } = require('./owner-register-check.cjs');
 
 async function main() {
     const x = await init('billing-register-owner-new');
+    assert.equal(sql(`select count(*) from information_schema.columns where table_schema='public'
+        and table_name='service_order_container' and column_name in ('container_visit_id','expected_client_id',
+        'expected_status','result_status','result_reason','container_period_id','plan_at','plan_client_id','withdrawn_at')`), '0');
     await clock('2026-11-15');
     const first = await x.arrival();
     const other = await x.arrival();
@@ -38,7 +41,7 @@ async function main() {
     // Both containers belong to A today. Only the first passes through B before the 19th.
     for (const [ktk, previous] of [[first.ktk, x.b], [other.ktk, x.a]]) {
         const link = confirmed.containers.find(row => row.containerId === ktk);
-        assert.equal(link.expectedClientId, previous);
+        assert.ok(link.visitPeriods.some(period => period.orderId === draft.order.id));
         assert.equal(sql(`select old_client_id || '/' || new_client_id from container_owner_history
             where container_id='${ktk}' and order_id='${draft.order.id}'`), previous + '/' + x.c);
         assert.equal(stockOwner(ktk), x.a);

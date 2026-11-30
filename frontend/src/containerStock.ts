@@ -9,7 +9,7 @@ export type OwnershipVisitPeriod = {
   date: string; occurredAt: string; orderId: string; orderType: 'RECEIVING_ORDER' | 'SERVICE_ORDER'; orderNumber: number
   ownerName: string; transferStatus?: 'PLANNED' | 'APPLIED' | null
 }
-export type OwnershipContainer = { visitPeriods: OwnershipVisitPeriod[]; containerVisitId?: string | null; expectedClientId?: string | null; resultStatus?: string | null; resultReason?: string | null; id: string | null; containerOwnerId: string; containerId: string; containerName: string; containerType: string; clientId: string; clientName: string; status: string }
+export type OwnershipContainer = { visitPeriods: OwnershipVisitPeriod[]; containerVisitId?: string | null; id: string | null; containerOwnerId: string; containerId: string; containerName: string; containerType: string; clientId: string; clientName: string; status: string }
 export type OwnershipDetails = { order: OwnershipHeader; containers: OwnershipContainer[] }
 export function historyOrderPath(row: Pick<OwnerHistory, 'orderId' | 'orderType'>) {
   return (row.orderType === 'RECEIVING_ORDER' ? '/receiving-orders/' : row.orderType === 'SHIPPING_ORDER' ? '/shipping-orders/' : '/service-orders/') + row.orderId
