@@ -17,6 +17,7 @@ export function RailwayReceivingHierarchy({waybills,containers,defaultOwnerId,on
     rows:wagon.containers.map(source=>{
       const row=containers.find(item=>item.containerId===source.containerId)
       return {...row,key:source.containerId,containerId:source.containerId,name:source.number,
+        containerStatus:row?.containerStatus ?? source.containerStatus ?? 'DEPARTED',
         empty:source.netWeight===0,readOnly:!row,
         sealNumbers:source.sealNumbers,sealTypeName:source.sealTypeName,
         hazardClassName:[...new Set(bill.products.map(p=>p.hazardClassName).filter(Boolean))].join(', ') || null,

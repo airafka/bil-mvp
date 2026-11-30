@@ -32,6 +32,21 @@ it('renders the bill then nested wagons in one table with current container attr
   expect(cells[headers.indexOf('Порожний') - 1]).toContain('type="checkbox"')
   expect(cells[headers.indexOf('Класс опасности груза') - 1]).not.toContain('<input')
 })
+it('shows the stock status from the saved order or its waybill', () => {
+  const bills = waybills.map(bill => ({
+    ...bill,
+    railwayCarriages: bill.railwayCarriages.map(wagon => ({
+      ...wagon,
+      containers: wagon.containers.map(container => ({ ...container, containerStatus: 'RESERVED_OUT' })),
+    })),
+  }))
+  const containers = [{ containerId: 'c1', containerName: 'KTK-1', empty: false,
+    cargo: null, containerStatus: 'EXPECTED' }]
+  const html = renderToStaticMarkup(<RailwayReceivingHierarchy waybills={bills} containers={containers} />)
+  expect(html).toContain('Ожидает поставки')
+  expect(html).toContain('Ожидает вывоза')
+})
+
 it('shows a clear empty state when there is no composition',()=>{
   expect(renderToStaticMarkup(<RailwayReceivingHierarchy waybills={[]} containers={[]}/>)).toContain('Накладные не найдены')
 })

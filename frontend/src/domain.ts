@@ -67,6 +67,7 @@ export type WaybillProductSummary = WaybillProductFields & {
 
 export type WaybillContainerSummary = Omit<ReceivingContainerAttributes, 'hazardClassId' | 'hazardClassName'> & {
   owner?: string | null
+  containerStatus?: string | null
   type?: ContainerType | null; loadCapacity?: number | null
   containerId: string; number: string; grossWeight: number; tareWeight: number; netWeight: number
   etsngCodeId?: string | null; etsngCodeName?: string | null

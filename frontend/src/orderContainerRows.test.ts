@@ -10,6 +10,22 @@ it('uses the receipt default owner instead of the waybill owner string and carri
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ownerClientId:'owner',ownerClientName:'Выбранный собственник',hazardClassId:'hazard',sealNumbers:'0001',empty:false})
 })
+it('carries the warehouse status for each container selected from a railway waybill', () => {
+  const source = bill.containers![0]
+  const wagon = {
+    id: 'wagon', number: '1',
+    containers: [
+      { ...source, containerId: 'on-terminal', containerStatus: 'ON_TERMINAL' },
+      { ...source, containerId: 'new', containerStatus: null },
+    ],
+  }
+  const rows = receivingWaybillRows([{ ...bill, railwayCarriages: [wagon] }], undefined, [])
+  expect(rows.map(row => [row.containerId, row.containerStatus])).toEqual([
+    ['on-terminal', 'ON_TERMINAL'],
+    ['new', 'DEPARTED'],
+  ])
+})
+
 it('does not choose one danger class when products have different classes',()=>{
   expect(receivingWaybillRows([{...bill,products:[...bill.products,{...bill.products[0],id:'other',hazardClassId:'different'}]}],'owner',[])[0].hazardClassId).toBeNull()
 })

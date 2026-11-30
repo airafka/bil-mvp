@@ -9,6 +9,7 @@ export function receivingWaybillRows(waybills: SelectedWaybill[], defaultOwnerId
     for (const c of bill.railwayCarriages?.flatMap(w => w.containers) ?? bill.containers ?? []) {
       if (result.has(c.containerId)) continue
       result.set(c.containerId, { key:c.containerId, containerId:c.containerId, name:c.number, empty:c.netWeight===0,
+        containerStatus:c.containerStatus ?? 'DEPARTED',
         ownerClientId:owners[c.containerId] || defaultOwnerId, ownerClientName:clients.find(client => client.id===(owners[c.containerId] || defaultOwnerId))?.name,
         containerType:c.type, loadCapacity:c.loadCapacity, tareWeight:c.tareWeight, grossWeight:c.grossWeight,
         sealNumbers:c.sealNumbers, sealTypeId:c.sealTypeId, sealTypeName:c.sealTypeName,
