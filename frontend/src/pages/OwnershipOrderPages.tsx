@@ -6,15 +6,15 @@ import { RecordRow } from '../components/RecordRow'
 import { Notification } from '../components/Notification'
 import { ActionIcon } from '../components/ActionIcon'
 import { RowActions } from '../components/RowActions'
+import { OwnershipContainerTable } from '../components/OwnershipContainerTable'
 import { UiInput, UiSelect, UiTextarea } from '../components/FormControls'
 import { ApiError, getReferenceOptions, resendOutboundData } from '../api'
 import {
   acceptOwnershipOrder, createOwnershipOrder, deleteOwnershipOrder, emptySelectionChanges, getOwnershipContainers,
-  getOwnershipOrder, getOwnershipOrders, isSelected, saveOwnershipSelection, toggleSelection, updateOwnershipOrder,
-  type SelectionChanges,
+  getOwnershipOrder, getOwnershipOrders, saveOwnershipSelection, toggleSelection, updateOwnershipOrder,
 } from '../ownershipApi'
 import { businessDateLabel, useApplicationClock } from '../applicationClock'
-import { historyOrderPath, type OwnershipContainer, type OwnershipPage, type OwnershipHeader, type OwnershipVisitPeriod } from '../containerStock'
+import type { OwnershipContainer, OwnershipPage, OwnershipHeader } from '../containerStock'
 import type { ReferenceOption } from '../domain'
 import '../ownership-order.css'
 
@@ -263,49 +263,11 @@ function OwnershipOrderCard({ id }: { id: string }) {
       </dl></section><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Дополнительная информация</h2></div>{editing ? <label className="field horizontal-field ownership-comment"><span>Комментарий</span><UiTextarea disabled={busy} value={comment} maxLength={1000} onChange={e => setComment(e.target.value)} placeholder="Введите комментарий" /></label> : <dl className="details-grid"><div className="details-wide"><dt>Комментарий</dt><dd className="ownership-comment-text">{order.comment || '—'}</dd></div></dl>}</section></>}
       {tab === 'containers' && <>
         {picking && headerDirty && <p className="composition-hint">Подбор использует сохранённые поля вкладки «Основное».</p>}
-        <OwnershipContainerTable rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={picking} selection={editing ? selection : undefined} busy={busy}
+        <OwnershipContainerTable order={order} rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={picking} selection={editing ? selection : undefined} busy={busy}
           onToggle={(row, checked) => setSelection(previous => toggleSelection(previous, row, checked))} />
         {equipmentPage && <Pagination data={equipmentPage} change={setPage} />}
       </>}
     </div>
 
   </section>
-}
-
-function VisitPeriodCells({ period }: { period?: OwnershipVisitPeriod }) {
-  if (!period) return <><td>—</td><td>—</td><td>—</td><td>—</td></>
-  return <>
-    <td>{period.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}</td>
-    <td><Link to={historyOrderPath(period)}>{period.orderNumber}</Link></td>
-    <td><time dateTime={period.occurredAt}>{businessDateLabel(period.date)}</time></td>
-    <td>{period.ownerName}</td>
-  </>
-}
-
-function OwnershipContainerTable({ rows, loading, picking, selection, busy, onToggle }: {
-  rows: OwnershipContainer[]; loading: boolean; picking: boolean; selection?: SelectionChanges; busy: boolean
-  onToggle: (row: OwnershipContainer, checked: boolean) => void
-}) {
-  return <div className="table-wrap"><table className="ownership-container-table">
-    <thead><tr>
-      <th scope="col">КТК</th><th scope="col" style={{ width: 190 }}>Тип заявки</th>
-      <th scope="col">Номер заявки</th><th scope="col">Дата события, МСК</th><th scope="col">Собственник КТК</th>
-    </tr></thead>
-    {!rows.length && <tbody><tr><td colSpan={5}>
-      {loading ? 'Загружаем КТК…' : picking ? 'Доступных КТК не найдено' : 'КТК не выбраны'}
-    </td></tr></tbody>}
-    {rows.map(row => <tbody key={row.container.id}>
-      <tr>
-        <th scope="rowgroup" rowSpan={Math.max(1, row.visitPeriods.length)}>
-          {selection ? <label className="ownership-container-choice">
-            <UiInput type="checkbox" aria-label={'Выбрать КТК ' + row.container.code} disabled={busy}
-              checked={isSelected(row, selection)} onChange={e => onToggle(row, e.target.checked)} />
-            {row.container.code}
-          </label> : row.container.code}
-        </th>
-        <VisitPeriodCells period={row.visitPeriods[0]} />
-      </tr>
-      {row.visitPeriods.slice(1).map(period => <tr key={period.orderId}><VisitPeriodCells period={period} /></tr>)}
-    </tbody>)}
-  </table></div>
 }
