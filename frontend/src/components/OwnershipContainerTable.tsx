@@ -6,8 +6,9 @@ import { UiInput } from './FormControls'
 
 type EquipmentEntry = Omit<OwnershipVisitPeriod, 'date' | 'occurredAt'> & { date: string | null; occurredAt?: string }
 
-function entriesForContainer(history: OwnershipVisitPeriod[], order: OwnershipHeader, selected: boolean): EquipmentEntry[] {
-  if (order.status !== 'DRAFT' || !selected) return history
+function entriesForContainer(row: OwnershipContainer, order: OwnershipHeader): EquipmentEntry[] {
+  const history = row.visitPeriods
+  if (order.status !== 'DRAFT' || !row.id) return history
   const draft: EquipmentEntry = {
     orderType: 'SERVICE_ORDER', orderId: order.id, orderNumber: order.number,
     date: order.transferredAt, ownerName: order.newClientOwner.name,
@@ -50,14 +51,13 @@ export function OwnershipContainerTable({ order, rows, loading, picking, selecti
       {loading ? 'Загружаем КТК…' : picking ? 'Доступных КТК не найдено' : 'КТК не выбраны'}
     </td></tr></tbody>}
     {rows.map(row => {
-      const selected = selection ? isSelected(row, selection) : !!row.id
-      const entries = entriesForContainer(row.visitPeriods, order, selected)
+      const entries = entriesForContainer(row, order)
       return <tbody key={row.container.id}>
         <tr>
           <th scope="rowgroup" rowSpan={Math.max(1, entries.length)}>
             {selection ? <label className="ownership-container-choice">
               <UiInput type="checkbox" aria-label={'Выбрать КТК ' + row.container.code} disabled={busy}
-                checked={selected} onChange={e => onToggle(row, e.target.checked)} />
+                checked={isSelected(row, selection)} onChange={e => onToggle(row, e.target.checked)} />
               {row.container.code}
             </label> : row.container.code}
           </th>

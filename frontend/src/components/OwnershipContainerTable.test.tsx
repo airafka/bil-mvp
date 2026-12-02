@@ -35,27 +35,38 @@ function render(order: OwnershipHeader, row: OwnershipContainer, selection?: Sel
   </MemoryRouter>)
 }
 
-it('показывает текущий черновик при выборе КТК, после событий его дня и до более поздних передач', () => {
+it('при первом подборе галочка меняет выбор, а история КТК содержит только фактические события', () => {
   const initial = emptySelectionChanges()
   expect(render(draft, container, initial)).not.toContain(badge)
   const selected = toggleSelection(initial, container, true)
   const html = render(draft, container, selected)
+  expect(html).toContain('checked=""')
+  expect(html).not.toContain(badge)
+  expect(html).not.toContain(String(draft.number))
+  expect(html).toContain(String(receipt.orderNumber))
+  expect(html).toContain(String(earlierTransfer.orderNumber))
+  expect(html).toContain(String(laterTransfer.orderNumber))
+})
+
+it('показывает сохранённый КТК в текущем черновике после событий его дня и до более поздних передач', () => {
+  const html = render(draft, { ...container, id: 'line' }, emptySelectionChanges())
   expect(html).toContain(badge)
-  expect(html).toContain(draft.newClientOwner.name)
   expect(html.indexOf(String(earlierTransfer.orderNumber))).toBeLessThan(html.indexOf(String(draft.number)))
   expect(html.indexOf(String(draft.number))).toBeLessThan(html.indexOf(String(laterTransfer.orderNumber)))
   expect(html).toContain('href="/service-orders/later"')
-  expect(render(draft, container, toggleSelection(selected, container, false))).not.toContain(badge)
 })
 
-it('отображает сохранённый черновик без истории КТК и учитывает снятие ранее сохранённого выбора', () => {
+it('при снятии галочки строка черновика исчезает только после сохранения состава', () => {
   const saved = { ...container, id: 'line', visitPeriods: [] }
   const html = render(draft, saved)
   expect(html).toContain(badge)
   expect(html).toContain(String(draft.number))
   expect(html).toContain('24.11.2026')
   expect(html).toContain(draft.newClientOwner.name)
-  expect(render(draft, saved, toggleSelection(emptySelectionChanges(), saved, false))).not.toContain(badge)
+  const unchecked = render(draft, saved, toggleSelection(emptySelectionChanges(), saved, false))
+  expect(unchecked).not.toContain('checked=""')
+  expect(unchecked).toContain(badge)
+  expect(render(draft, { ...saved, id: null }, emptySelectionChanges())).not.toContain(badge)
 })
 
 it('берёт московский день фактического события из UTC и сохраняет календарную дату черновика', () => {

@@ -1,7 +1,7 @@
 // Run only through check-ownership-transfer.ps1 on the isolated fixture.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { init, clock } = require('./owner-register-check.cjs');
+const { init, clock, json } = require('./owner-register-check.cjs');
 
 const base = 'http://127.0.0.1:8355/service-order';
 const utcTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
@@ -18,6 +18,13 @@ async function request(method, path, body, expected = 200) {
 const page = (path, number = 0, size = 25, filter = {}) =>
     request('POST', path, { pageInfo: { page: number, size }, filter });
 
+function checkTransferRecords(orderId, expectedCount) {
+    const counts = json(`select json_build_object(
+        'history', (select count(*) from container_owner_history where order_type='SERVICE_ORDER' and order_id='${orderId}'),
+        'periods', (select count(*) from container_period where service_order_id='${orderId}'))`);
+    assert.deepEqual(counts, { history: expectedCount, periods: expectedCount });
+}
+
 async function main() {
     const { a, b, arrival } = await init('billing-register-owner-new');
     const today = '2026-11-25';
@@ -28,6 +35,7 @@ async function main() {
     const draft = await request('POST', '/', body);
     const path = '/' + draft.id, equipment = path + '/container';
     assert.equal(draft.status, 'DRAFT');
+    checkTransferRecords(draft.id, 0);
     assert.match(draft.createdAt, utcTimestamp);
     assert.equal(draft.completionAt ?? null, null);
     assert.equal(draft.transferredAt, today);
@@ -59,6 +67,8 @@ async function main() {
         .map(row => row.container.id), [first.ktk]);
     const existing = await candidate(first.ktk);
     assert.ok(existing.id);
+    assert.deepEqual(existing.visitPeriods, left.visitPeriods);
+    checkTransferRecords(draft.id, 0);
     const saved = await request('PUT', equipment, [{ id: existing.id }, { containerOwnerId: right.containerOwnerId }]);
     assert.equal(saved.length, 2);
     const firstPage = await page(equipment + '/page', 0, 1), secondPage = await page(equipment + '/page', 1, 1);
@@ -78,6 +88,7 @@ async function main() {
     assert.equal((await request('GET', path)).comment, update.comment);
     const done = await request('POST', path + '/accept');
     assert.equal(done.status, 'DONE');
+    checkTransferRecords(done.id, 1);
     assert.match(done.completionAt, utcTimestamp);
     assert.equal(done.transferredAt, today);
     const [listedDone] = (await page('/page', 0, 25, { id: done.id })).content;
