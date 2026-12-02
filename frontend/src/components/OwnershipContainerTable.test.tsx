@@ -48,33 +48,37 @@ it('при первом подборе галочка меняет выбор, �
   expect(html).toContain(String(laterTransfer.orderNumber))
 })
 
-it('показывает сохранённый КТК в текущем черновике после событий его дня и до более поздних передач', () => {
-  const html = render(draft, { ...container, id: 'line' }, emptySelectionChanges())
-  expect(html).toContain(badge)
-  expect(html.indexOf(String(earlierTransfer.orderNumber))).toBeLessThan(html.indexOf(String(draft.number)))
-  expect(html.indexOf(String(draft.number))).toBeLessThan(html.indexOf(String(laterTransfer.orderNumber)))
-  expect(html).toContain('href="/service-orders/later"')
+it('в просмотре и подборе сохранённого черновика показывает только события из истории визита', () => {
+  const saved = { ...container, id: 'line' }
+  const view = render(draft, saved)
+  const edit = render(draft, saved, emptySelectionChanges())
+  for (const html of [view, edit]) {
+    expect(html).toContain('href="/receiving-orders/receipt"')
+    expect(html).toContain('href="/service-orders/earlier"')
+    expect(html).toContain('href="/service-orders/later"')
+    expect(html).not.toContain(String(draft.number))
+    expect(html).not.toContain(draft.newClientOwner.name)
+    expect(html).not.toContain(badge)
+  }
+  expect(edit).toContain('checked=""')
 })
 
-it('при снятии галочки строка черновика исчезает только после сохранения состава', () => {
+it('оставляет КТК в таблице с пустой историей при изменении выбора', () => {
   const saved = { ...container, id: 'line', visitPeriods: [] }
   const html = render(draft, saved)
-  expect(html).toContain(badge)
-  expect(html).toContain(String(draft.number))
-  expect(html).toContain('24.11.2026')
-  expect(html).toContain(draft.newClientOwner.name)
+  expect(html).toContain(saved.container.code)
+  expect(html).toContain('<td>—</td>')
+  expect(html).not.toContain(String(draft.number))
   const unchecked = render(draft, saved, toggleSelection(emptySelectionChanges(), saved, false))
   expect(unchecked).not.toContain('checked=""')
-  expect(unchecked).toContain(badge)
-  expect(render(draft, { ...saved, id: null }, emptySelectionChanges())).not.toContain(badge)
+  expect(unchecked).not.toContain(badge)
 })
 
-it('берёт московский день фактического события из UTC и сохраняет календарную дату черновика', () => {
+it('берёт московский день фактического события из UTC', () => {
   const period = { ...receipt, date: '2026-11-22', occurredAt: '2026-11-22T21:05:08.000001Z' }
   const html = render(draft, { ...container, id: 'line', visitPeriods: [period] })
   expect(html).toContain('23.11.2026')
   expect(html).toContain(period.occurredAt)
-  expect(html).toContain('24.11.2026')
 })
 
 it('помечает только фактическую передачу с типом и идентификатором открытой выполненной заявки', () => {

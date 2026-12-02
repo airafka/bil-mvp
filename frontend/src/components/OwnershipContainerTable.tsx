@@ -4,33 +4,16 @@ import { historyOrderPath, type OwnershipContainer, type OwnershipHeader, type O
 import { isSelected, type SelectionChanges } from '../ownershipApi'
 import { UiInput } from './FormControls'
 
-type EquipmentEntry = Omit<OwnershipVisitPeriod, 'date' | 'occurredAt'> & { date: string | null; occurredAt?: string }
-
-function entriesForContainer(row: OwnershipContainer, order: OwnershipHeader): EquipmentEntry[] {
-  const history = row.visitPeriods
-  if (order.status !== 'DRAFT' || !row.id) return history
-  const draft: EquipmentEntry = {
-    orderType: 'SERVICE_ORDER', orderId: order.id, orderNumber: order.number,
-    date: order.transferredAt, ownerName: order.newClientOwner.name,
-  }
-  // Already completed transfers on the same Moscow date precede this draft.
-  const date = draft.date
-  const next = date ? history.findIndex(period => period.date > date) : -1
-  return next === -1 ? [...history, draft] : [...history.slice(0, next), draft, ...history.slice(next)]
-}
-
-function EntryCells({ entry, order }: { entry?: EquipmentEntry; order: OwnershipHeader }) {
+function EntryCells({ entry, order }: { entry?: OwnershipVisitPeriod; order: OwnershipHeader }) {
   if (!entry) return <><td>—</td><td>—</td><td>—</td><td>—</td></>
-  const current = entry.orderType === 'SERVICE_ORDER' && entry.orderId === order.id
+  const current = order.status === 'DONE' && entry.orderType === 'SERVICE_ORDER' && entry.orderId === order.id
   const eventTime = entry.occurredAt ?? entry.date
   return <>
     <td><span className="ownership-order-type">
       {entry.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}
-      {current && <span className="status-badge ownership-current-badge" title={order.status === 'DRAFT' ? 'Черновик. Передача ещё не проведена.' : undefined}>Текущая заявка</span>}
+      {current && <span className="status-badge ownership-current-badge">Текущая заявка</span>}
     </span></td>
-    <td>{current && order.status === 'DRAFT'
-      ? <span aria-current="page">{entry.orderNumber}</span>
-      : <Link to={historyOrderPath(entry)} aria-current={current ? 'page' : undefined}>{entry.orderNumber}</Link>}</td>
+    <td><Link to={historyOrderPath(entry)} aria-current={current ? 'page' : undefined}>{entry.orderNumber}</Link></td>
     <td>{eventTime ? <time dateTime={eventTime}>
       {entry.occurredAt ? moscowInstantLabel(entry.occurredAt, 'date') : businessDateLabel(eventTime)}
     </time> : '—'}</td>
@@ -51,7 +34,7 @@ export function OwnershipContainerTable({ order, rows, loading, picking, selecti
       {loading ? 'Загружаем КТК…' : picking ? 'Доступных КТК не найдено' : 'КТК не выбраны'}
     </td></tr></tbody>}
     {rows.map(row => {
-      const entries = entriesForContainer(row, order)
+      const entries = row.visitPeriods
       return <tbody key={row.container.id}>
         <tr>
           <th scope="rowgroup" rowSpan={Math.max(1, entries.length)}>
