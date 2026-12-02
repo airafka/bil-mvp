@@ -13,7 +13,6 @@ import java.time.OffsetDateTime;
 import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,10 +104,13 @@ public class OwnershipOrderService {
     private boolean validateMode(LocalDate effective, Boolean deferred) {
         LocalDate today=jdbc.queryForObject("select billing_today()",LocalDate.class);
         boolean future=effective.isAfter(today);
-        if (deferred!=null && deferred!=future) {
-            throw error(HttpStatus.CONFLICT,"OWNERSHIP_DATE_MODE",deferred
-                    ? "Для отложенной передачи выберите будущую дату или снимите флажок «Дата будущая»"
-                    : "Для передачи будущей датой установите флажок «Дата будущая»");
+        if (Boolean.TRUE.equals(deferred) && !future) {
+            throw ApiException.fromSourceCode(HttpStatus.CONFLICT, "OWNERSHIP_DATE_MODE",
+                    "Для отложенной передачи выберите будущую дату или снимите флажок «Дата будущая»",
+                    "ServiceOrder.DeferredTransferDateMustBeFuture", Map.of("field", "transferredAt"));
+        }
+        if (Boolean.FALSE.equals(deferred) && future) {
+            throw error(HttpStatus.CONFLICT, "OWNERSHIP_DATE_MODE", "Для передачи будущей датой установите флажок «Дата будущая»");
         }
         return future;
     }
@@ -161,7 +163,7 @@ public class OwnershipOrderService {
             select p.container_visit_id, h.occurred_at, (h.occurred_at at time zone 'Europe/Moscow')::date as effective_date,
                    h.order_id, h.order_type, coalesce(r.number, s.number) as order_number,
                    owner.name as owner_name,
-                   case s.status when 'SCHEDULED' then 'PLANNED' when 'DONE' then 'APPLIED' end as result_status
+                   case s.status when 'ACCEPTED' then 'PLANNED' when 'DONE' then 'APPLIED' end as result_status
             from active_container_period p
             join container_visit v on v.id=p.container_visit_id
             join container_owner_history h on h.id=p.start_container_owner_history_id
@@ -169,7 +171,7 @@ public class OwnershipOrderService {
             left join receiving_order r on h.order_type='RECEIVING_ORDER' and r.id=h.order_id
             left join service_order s on s.id=p.service_order_id
             where p.container_visit_id=any (?::uuid[]) and v.cancellation_container_owner_history_id is null
-              and (h.id=v.receiving_container_owner_history_id or s.status in ('SCHEDULED','DONE'))
+              and (h.id=v.receiving_container_owner_history_id or s.status in ('ACCEPTED','DONE'))
             order by p.container_visit_id,h.occurred_at,h.created_at,h.id
             """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                 var period = new VisitPeriod(rs.getObject("effective_date", LocalDate.class), rs.getObject("occurred_at", OffsetDateTime.class),
@@ -248,6 +250,7 @@ public class OwnershipOrderService {
                     "Selected container no longer has an owner in the registry");
         }
         Set<UUID> containers = ownersByContainer.keySet();
+        stock.requireNoCompetingOwnershipTransfers(containers, h.id(), h.number());
         String marks=String.join(",",Collections.nCopies(containers.size(),"?"));
         var args=new ArrayList<Object>(List.of(date(h.effectiveDate()),h.clientId(),h.id()));
         args.addAll(containers);
@@ -320,8 +323,7 @@ public class OwnershipOrderService {
         boolean deferred=validateMode(effective,h.isDeferred());
         validateExisting(h,links,true);
         var confirmedAt=jdbc.queryForObject("select billing_now()",java.time.OffsetDateTime.class);
-        if (!deferred) stock.requireNoDueOwnershipTransfers(links.stream().map(Link::containerId).toList());
-        jdbc.update("update service_order set status='SCHEDULED',execution_error=null,transferred_at=?,completion_at=?::timestamptz at time zone 'UTC',updated_at=?::timestamptz at time zone 'UTC',updated_by='local' where id=?",effective,confirmedAt,confirmedAt,id);
+        jdbc.update("update service_order set status='ACCEPTED',execution_error=null,transferred_at=?,completion_at=?::timestamptz at time zone 'UTC',updated_at=?::timestamptz at time zone 'UTC',updated_by='local' where id=?",effective,confirmedAt,confirmedAt,id);
         jdbc.queryForObject("select record_ownership_order(?)",Object.class,id);
         if (!deferred) {
             String reason = jdbc.queryForObject("select apply_ownership_order(?)", String.class, id);
@@ -332,17 +334,13 @@ public class OwnershipOrderService {
     }
     @Transactional public void cancel(UUID id) {
         Header h=locked(id);
-        if (!h.status().equals("SCHEDULED"))
-            throw error(HttpStatus.CONFLICT,"SERVICE_ORDER_CANNOT_CANCEL","Отменить можно только заявку, ожидающую выполнения");
-        stock.lockContainers(links(id).stream().map(Link::containerId).toList());
-        try {
-            jdbc.queryForObject("select cancel_ownership_order(?,?)",Object.class,id,"Заявка отменена");
-        } catch (DataAccessException failure) {
-            if (failure.getMostSpecificCause() instanceof java.sql.SQLException sql && "P8801".equals(sql.getSQLState())) {
-                throw error(HttpStatus.CONFLICT,"OWNERSHIP_LATER_TRANSFER","Сначала отмените последующую передачу КТК");
-            }
-            throw failure;
+        if (h.status().equals("DONE")) {
+            throw ApiException.fromSourceCode(HttpStatus.CONFLICT, "SERVICE_ORDER_CANNOT_CANCEL",
+                    "Выполненную заявку на смену собственника отменить нельзя", "ServiceOrder.CannotRejectCompletedOrder");
         }
+        if (!h.status().equals("DRAFT") && !h.status().equals("ACCEPTED"))
+            throw error(HttpStatus.CONFLICT,"SERVICE_ORDER_CANNOT_CANCEL","Отменить можно только черновик или подтверждённую заявку");
+        jdbc.queryForObject("select cancel_ownership_order(?,?)",Object.class,id,"Заявка отменена");
     }
     private ApiException error(HttpStatus status,String code,String message){return new ApiException(status,code,message);}
 }

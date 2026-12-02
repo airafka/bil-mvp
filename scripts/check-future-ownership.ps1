@@ -68,6 +68,8 @@ try {
         & node (Join-Path $PSScriptRoot $script)
         if ($LASTEXITCODE -ne 0) { throw "$script failed (exit $LASTEXITCODE)." }
     }
+    & node (Join-Path $PSScriptRoot 'stock-alignment-check.cjs') $backend
+    if ($LASTEXITCODE -ne 0) { throw 'stock-alignment-check.cjs failed.' }
     Write-Host ('Ownership scenario: {0:N1} s' -f $scenario.Elapsed.TotalSeconds)
 } finally {
     $env:DOCKER_EXE = $previousDocker

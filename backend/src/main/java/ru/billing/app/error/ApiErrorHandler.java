@@ -21,6 +21,7 @@ public class ApiErrorHandler {
         problem.setProperty("code", exception.getCode());
         if (exception.getSourceMessage() != null) problem.setProperty("errorMessage", exception.getSourceMessage());
         if (exception.getSourceCode() != null) problem.setProperty("errorCode", exception.getSourceCode());
+        if (!exception.getContextObject().isEmpty()) problem.setProperty("contextObject", exception.getContextObject());
         return problem;
     }
 

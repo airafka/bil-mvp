@@ -1,6 +1,7 @@
 import { TableReveal } from '../components/TableReveal'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { StatusBadge } from '../components/StatusBadge'
 import { RecordRow } from '../components/RecordRow'
 import { Notification } from '../components/Notification'
 import { ActionIcon } from '../components/ActionIcon'
@@ -14,9 +15,6 @@ import '../ownership-order.css'
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 const completedAt = (value: string | null) => value ? new Date(value).toLocaleString('ru-RU', { timeZone: 'UTC' }) : '—'
-function OwnershipStatus({ status }: { status: string }) {
-  return <span className={'ownership-status ' + (status === 'DONE' ? 'ownership-status-done' : status === 'SCHEDULED' ? 'ownership-status-scheduled' : '')}>{status === 'DONE' ? 'Выполнено' : status === 'SCHEDULED' ? 'Ожидает выполнения' : status === 'CANCELLED' ? 'Отменено' : 'Черновик'}</span>
-}
 function CloseLink() {
   return <Link className="close-button" to="/service-orders" aria-label="Закрыть" title="Закрыть"><ActionIcon name="close" /></Link>
 }
@@ -32,23 +30,17 @@ function Pagination({ data, change }: { data: PagedResponse<unknown>; change: (p
 
 export function OwnershipOrderRegistryPage() {
   const { clock } = useApplicationClock()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const cancelledNumber = (location.state as { cancelledNumber?: number } | null)?.cancelledNumber
   const [data, setData] = useState<PagedResponse<OwnershipHeader> | null>(null)
   const [page, setPage] = useState(0), [error, setError] = useState('')
   const [deleting, setDeleting] = useState<OwnershipHeader | null>(null), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
-  const [message, setMessage] = useState(cancelledNumber ? `Заявка №${cancelledNumber} отменена` : '')
-  useEffect(() => {
-    if (cancelledNumber) navigate(location.pathname, { replace: true, state: null })
-  }, [cancelledNumber, location.pathname, navigate])
+  const [message, setMessage] = useState('')
   useEffect(() => { let active = true; getOwnershipOrders('', page).then(v => { if (active) setData(v) }).catch(e => { if (active) setError(errorText(e)) }); return () => { active = false } }, [page, revision, clock.date])
-  const hasScheduled = data?.items.some(row => row.status === 'SCHEDULED')
+  const hasAccepted = data?.items.some(row => row.status === 'ACCEPTED')
   useEffect(() => {
-    if (!hasScheduled || busy || deleting) return
+    if (!hasAccepted || busy || deleting) return
     const timer = window.setInterval(() => { if (!document.hidden) setRevision(value => value + 1) }, 5000)
     return () => window.clearInterval(timer)
-  }, [hasScheduled, busy, deleting])
+  }, [hasAccepted, busy, deleting])
   async function remove() {
     if (!deleting || busy) return
     setBusy(true); setError('')
@@ -61,7 +53,7 @@ export function OwnershipOrderRegistryPage() {
     <TableReveal loading={!data && !error}>
       <div className="table-wrap"><table className="ownership-registry-table"><thead><tr><th className="registry-index">№</th><th>Номер заявки</th><th>Новый собственник</th><th>Количество КТК</th><th>Статус</th><th>Дата передачи</th><th>Подтверждено (UTC)</th><th>Комментарий</th><th className="registry-actions" aria-label="Действия" /></tr></thead><tbody>
         {!data && !error && <tr><td colSpan={9}>Загружаем заявки…</td></tr>}{data?.items.length === 0 && <tr><td colSpan={9}>Заявок пока нет</td></tr>}
-        {data?.items.map((row, index) => <RecordRow to={'/service-orders/' + row.id} key={row.id}><td className="registry-index">{data.page * data.size + index + 1}</td><td><Link className="order-code" to={'/service-orders/' + row.id}>{row.number}</Link></td><td>{row.clientName}</td><td>{row.containerQuantity}</td><td><OwnershipStatus status={row.status} /></td><td>{row.effectiveDate ? businessDateLabel(row.effectiveDate) : '—'}</td><td>{completedAt(row.completionAt)}</td><td>{row.comment || '—'}</td><td className="registry-actions"><RowActions label={'Действия с заявкой ' + row.number} disabled={busy} actions={[{ label: 'Открыть', to: '/service-orders/' + row.id }, ...(row.status === 'DRAFT' ? [{ label: 'Изменить', to: '/service-orders/' + row.id + '?edit=1' }, { label: 'Удалить', onClick: () => setDeleting(row) }] : [])]} /></td></RecordRow>)}
+        {data?.items.map((row, index) => <RecordRow to={'/service-orders/' + row.id} key={row.id}><td className="registry-index">{data.page * data.size + index + 1}</td><td><Link className="order-code" to={'/service-orders/' + row.id}>{row.number}</Link></td><td>{row.clientName}</td><td>{row.containerQuantity}</td><td><StatusBadge status={row.status} /></td><td>{row.effectiveDate ? businessDateLabel(row.effectiveDate) : '—'}</td><td>{completedAt(row.completionAt)}</td><td>{row.comment || '—'}</td><td className="registry-actions"><RowActions label={'Действия с заявкой ' + row.number} disabled={busy} actions={[{ label: 'Открыть', to: '/service-orders/' + row.id }, ...(row.status === 'DRAFT' ? [{ label: 'Изменить', to: '/service-orders/' + row.id + '?edit=1' }, { label: 'Удалить', onClick: () => setDeleting(row) }] : [])]} /></td></RecordRow>)}
       </tbody></table></div>{data && <Pagination data={data} change={value => { setPage(value); setData(null) }} />}
     </TableReveal>
     {deleting && <div className="modal-backdrop"><div className="ownership-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ownership-delete-title"><h2 id="ownership-delete-title">Удалить заявку {deleting.number}?</h2><p>Черновик будет удалён, выбранные КТК освободятся для других заявок.</p><div className="ownership-delete-dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(null)}>Отмена</button><button className="primary-button" disabled={busy} onClick={remove}>{busy ? 'Удаляем…' : 'Удалить'}</button></div></div></div>}
@@ -125,7 +117,7 @@ export function OwnershipOrderCreatePage() {
         <div className="form-fields-grid"><div className="form-fields-column">
           <label className="field horizontal-field"><span>Номер заявки</span><UiInput value="" readOnly /></label>
           <label className="field horizontal-field"><span>Количество КТК</span><UiInput value={selected.size} readOnly /></label>
-          <label className="field horizontal-field"><span>{isDeferred ? 'Собственник на сегодня' : 'Прежний собственник'} <b>*</b></span><UiSelect required disabled={busy} value={sourceClient} onChange={e => {
+          <label className="field horizontal-field"><span>Прежний собственник <b>*</b></span><UiSelect required disabled={busy} value={sourceClient} onChange={e => {
             const id = e.target.value
             setSourceClient(id)
             if (client === id) setClient('')
@@ -135,7 +127,7 @@ export function OwnershipOrderCreatePage() {
           <label className="field horizontal-field"><span>Операция</span><UiInput value="Смена собственника КТК" readOnly /></label>
           <label className="field horizontal-field"><span>Дата будущая</span><UiInput type="checkbox" checked={isDeferred} disabled={busy} onChange={e => { setDeferred(e.target.checked); setEnteredDate(e.target.checked ? tomorrow : clock.date); setError('') }} /></label>
           <label className="field horizontal-field"><span>Дата передачи <b>*</b></span><UiInput type="date" required min={isDeferred ? tomorrow : undefined} max={isDeferred ? "9999-12-31" : clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEnteredDate(e.target.value); setError('') }} /></label>
-        </div><div className="form-fields-column"><div className="field horizontal-field"><span>Статус</span><div className="ownership-status-field"><OwnershipStatus status="DRAFT" /></div></div></div></div>
+        </div><div className="form-fields-column"><div className="field horizontal-field"><span>Статус</span><div className="ownership-status-field"><StatusBadge status="DRAFT" /></div></div></div></div>
       </section>
       <section className="form-section ui-form-section"><div className="form-section-heading"><h2>Дополнительная информация</h2></div><label className="field horizontal-field ownership-comment"><span>Комментарий</span><UiTextarea disabled={busy} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} placeholder="Введите комментарий" /></label></section>
       </>}
@@ -146,7 +138,6 @@ export function OwnershipOrderCreatePage() {
 
 export function OwnershipOrderViewPage() {
   const { clock } = useApplicationClock()
-  const navigate = useNavigate()
   const [effectiveDate, setEffectiveDate] = useState('')
   const [isDeferred, setDeferred] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -177,9 +168,9 @@ export function OwnershipOrderViewPage() {
   }, [editing])
   const awaitingDelivery = !!data?.order.exportQueued && !data.order.exportSentAt && !data.order.exportExhausted
   useEffect(() => {
-    if ((data?.order.status !== 'SCHEDULED' && !awaitingDelivery) || busy) return
+    if ((data?.order.status !== 'ACCEPTED' && !awaitingDelivery) || busy) return
     let active = true
-    const refresh = () => { if (!document.hidden) getOwnershipOrder(ownershipOrderId).then(value => { if (active) { apply(value); if (data?.order.status === 'SCHEDULED' && value.order.status === 'DONE') setMessage('Смена собственника выполнена.') } }).catch(e => { if (active) setError(errorText(e)) }) }
+    const refresh = () => { if (!document.hidden) getOwnershipOrder(ownershipOrderId).then(value => { if (active) { apply(value); if (data?.order.status === 'ACCEPTED' && value.order.status === 'DONE') setMessage('Смена собственника выполнена.') } }).catch(e => { if (active) setError(errorText(e)) }) }
     const timer = window.setInterval(refresh, 5000)
     return () => { active = false; window.clearInterval(timer) }
   }, [ownershipOrderId, data?.order.status, awaitingDelivery, busy])
@@ -214,7 +205,9 @@ export function OwnershipOrderViewPage() {
     lock.current = true; setBusy(true); setError(''); setMessage('')
     try {
       await cancelOwnershipOrder(ownershipOrderId)
-      navigate('/service-orders', { replace: true, state: { cancelledNumber: data.order.number } })
+      setConfirmCancel(false)
+      apply(await getOwnershipOrder(ownershipOrderId))
+      setMessage('Заявка отменена.')
     } catch (e) { setConfirmCancel(false); setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
   }
   function toggle(id: string, checked: boolean) { setSelected(previous => { const next = new Set(previous); if (checked) next.add(id); else next.delete(id); return next }) }
@@ -222,21 +215,21 @@ export function OwnershipOrderViewPage() {
   const rows = editing ? available?.items ?? [] : data.containers
   return <section className="form-page ownership-page"><div className="page-header"><h1>Смена собственника КТК №{data.order.number}</h1><div className="header-actions">
     {editing ? <><button className="secondary-button" disabled={busy} onClick={() => { apply(data); finishEditing(); setError('') }}>Отмена</button>{tab === 'containers' && <button className="secondary-button" disabled={busy} onClick={() => changeTab('main')}>← Назад</button>}<button className="primary-button" disabled={busy} onClick={() => save(false)}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>{tab === 'main' && <button className="primary-button" disabled={busy} onClick={() => changeTab('containers')}>Далее →</button>}</> : draft && <><button type="button" className="secondary-button icon-button" aria-label="Редактировать" title="Редактировать" disabled={busy} onClick={() => { setParams({ edit: '1', ...(tab === 'containers' ? { tab } : {}) }, { replace: true }); setMessage('') }}><ActionIcon name="edit" /></button><button className="primary-button" disabled={busy || !data.containers.length} onClick={() => save(true)}>{busy ? 'Подтверждаем…' : 'Подтвердить'}</button></>}
-    {data.order.status === 'SCHEDULED' && <button className="secondary-button" disabled={busy} onClick={() => setConfirmCancel(true)}>Отменить заявку</button>}<CloseLink />
+    {!editing && (draft || data.order.status === 'ACCEPTED') && <button className="secondary-button" disabled={busy} onClick={() => setConfirmCancel(true)}>Отменить заявку</button>}<CloseLink />
   </div></div>
     {error && <Notification kind="error">{error}</Notification>}{message && <Notification kind="success">{message}</Notification>}
-    {confirmCancel && <div className="modal-backdrop"><div className="ownership-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-transfer-title"><h2 id="cancel-transfer-title">Отменить заявку №{data.order.number}?</h2><p>Для новой передачи потребуется создать другую заявку.</p><div className="ownership-delete-dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => setConfirmCancel(false)}>Закрыть</button><button className="primary-button" disabled={busy} onClick={cancel}>Отменить заявку</button></div></div></div>}
+    {confirmCancel && (draft || data.order.status === 'ACCEPTED') && <div className="modal-backdrop"><div className="ownership-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-transfer-title"><h2 id="cancel-transfer-title">Отменить заявку №{data.order.number}?</h2><p>Заявка и её состав сохранятся со статусом «Отменено».</p><div className="ownership-delete-dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => setConfirmCancel(false)}>Закрыть</button><button className="primary-button" disabled={busy} onClick={cancel}>Отменить заявку</button></div></div></div>}
     <div className="form-workspace"><div className="ownership-tabs-toolbar"><OwnershipTabs tab={tab} change={changeTab} disabled={busy} />{editing && tab === 'containers' && selected.size > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => setSelected(new Set())}>Снять выбор КТК</button>}</div>
       {tab === 'main' && <><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Основная информация</h2></div><dl className="details-grid">
-        <div><dt>Номер заявки</dt><dd>{data.order.number}</dd></div><div><dt>Статус</dt><dd><OwnershipStatus status={data.order.status} /></dd></div>
+        <div><dt>Номер заявки</dt><dd>{data.order.number}</dd></div><div><dt>Статус</dt><dd><StatusBadge status={data.order.status} /></dd></div>
         {data.order.executionError && <div><dt>Причина ожидания</dt><dd>{data.order.executionError}</dd></div>}
-        {data.order.exportQueued && <div><dt>Пакет TOS</dt><dd>{data.order.status === 'SCHEDULED' ? 'Ожидает смены собственника в остатках' : data.order.exportSentAt ? 'Принят Datareon ' + completedAt(data.order.exportSentAt) + ' UTC' : data.order.exportError?.replace(/\. Отправка будет повторена\.$/, '') || 'В очереди на отправку'}
+        {data.order.exportQueued && <div><dt>Пакет TOS</dt><dd>{data.order.status === 'ACCEPTED' ? 'Ожидает смены собственника в остатках' : data.order.exportSentAt ? 'Принят Datareon ' + completedAt(data.order.exportSentAt) + ' UTC' : data.order.exportError?.replace(/\. Отправка будет повторена\.$/, '') || 'В очереди на отправку'}
           {data.order.exportExhausted && <><span> Автоматические попытки исчерпаны. </span><button className="secondary-button" disabled={busy} onClick={resend}>Повторить отправку</button></>}
         </dd></div>}
         <div><dt>Количество КТК</dt><dd>{editing ? selected.size : data.order.containerQuantity}</dd></div><div><dt>Подтверждено (UTC)</dt><dd>{completedAt(data.order.completionAt)}</dd></div>
         <div><dt><label htmlFor="ownership-deferred">Дата будущая</label></dt><dd>{editing ? <UiInput id="ownership-deferred" type="checkbox" checked={isDeferred} disabled={busy} onChange={e => { setDeferred(e.target.checked); setEffectiveDate(e.target.checked ? tomorrow : clock.date); clearSelection() }} /> : data.order.isDeferred ? 'Да' : 'Нет'}</dd></div>
         <div><dt><label htmlFor="ownership-effective-date">Дата передачи</label></dt><dd>{editing ? <UiInput id="ownership-effective-date" type="date" required min={isDeferred ? tomorrow : undefined} max={isDeferred ? "9999-12-31" : clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEffectiveDate(e.target.value); clearSelection() }} /> : data.order.effectiveDate ? businessDateLabel(data.order.effectiveDate) : '—'}</dd></div>
-        <div><dt>{isDeferred ? 'Собственник при подборе' : 'Прежний собственник'}</dt><dd>{data.order.sourceClientName || '—'}</dd></div>
+        <div><dt>Прежний собственник</dt><dd>{data.order.sourceClientName || '—'}</dd></div>
         <div><dt><label htmlFor="ownership-new-client">Новый собственник</label></dt><dd>{editing ? <UiSelect id="ownership-new-client" required disabled={busy} value={client} onChange={e => { setClient(e.target.value); clearSelection() }}>
           {client === data.order.clientId && !clients.some(c => c.id === client) && <option value={client}>{data.order.clientName}</option>}
           {clients.filter(c => c.id !== data.order.sourceClientId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

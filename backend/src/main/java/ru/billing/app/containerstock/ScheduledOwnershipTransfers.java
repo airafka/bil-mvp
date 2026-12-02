@@ -37,7 +37,7 @@ public class ScheduledOwnershipTransfers {
 
         var day = now.toLocalDate();
         var orders = jdbc.queryForList("""
-                select s.id from service_order s where s.status='SCHEDULED' and s.transferred_at<=?
+                select s.id from service_order s where s.status='ACCEPTED' and s.transferred_at<=?
                 order by s.transferred_at,(select min(h.occurred_at) from container_owner_history h
                     where h.order_type='SERVICE_ORDER' and h.order_id=s.id),s.number
                 """, UUID.class, day);
@@ -53,7 +53,7 @@ public class ScheduledOwnershipTransfers {
     private void applyIfAvailable(UUID id, LocalDate day) {
         // Acquire the shared calendar lock before claiming this order.
         if (!day.equals(jdbc.queryForObject("select billing_today()", LocalDate.class))) return;
-        var locked = jdbc.queryForList("select id from service_order where id=? and status='SCHEDULED' for update skip locked", UUID.class, id);
+        var locked = jdbc.queryForList("select id from service_order where id=? and status='ACCEPTED' for update skip locked", UUID.class, id);
         if (!locked.isEmpty()) {
             jdbc.queryForObject("select apply_ownership_order(?)", String.class, id);
         }

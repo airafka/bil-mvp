@@ -33,7 +33,7 @@ class ScheduledOwnershipTransfersTest {
         when(jdbc.queryForObject("select billing_now()", OffsetDateTime.class))
                 .thenReturn(OffsetDateTime.parse("2026-11-29T21:01:00Z"));
         var dueDay = java.time.LocalDate.parse("2026-11-30");
-        when(jdbc.queryForList(contains("s.status='SCHEDULED'"), eq(UUID.class), eq(dueDay)))
+        when(jdbc.queryForList(contains("s.status='ACCEPTED'"), eq(UUID.class), eq(dueDay)))
                 .thenReturn(List.of(UUID.randomUUID()));
 
         worker.applyDueTransfers();

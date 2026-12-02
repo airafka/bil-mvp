@@ -22,6 +22,10 @@ const executable = dockerExecutable();
 const docker = (...args) => execFileSync(executable, args, { encoding: 'utf8' }).trim();
 
 async function testBackend(name) {
+    if (name === 'billing-register-owner-new') {
+        require('./owner-register-check.cjs').guard(name);
+        return 'http://127.0.0.1:8355';
+    }
     assert.match(name || '', /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/, 'Pass the name of the test backend container');
     const labels = JSON.parse(docker('inspect', '-f', '{{json .Config.Labels}}', name));
     assert.equal(labels['com.docker.compose.project'], 'billing-mvp');
@@ -175,7 +179,7 @@ async function run(name) {
     await api(path + '/containers', 'PUT', []);
     assert.equal((await api(path)).order.containerQuantity, 0);
     await api(path + '/containers', 'PUT', [{ containerOwnerId: (await stock(first)).id }]);
-    assert.equal((await api(path + '/accept', 'POST')).order.status, 'SCHEDULED');
+    assert.equal((await api(path + '/accept', 'POST')).order.status, 'ACCEPTED');
     const denied = await api(path, 'DELETE', undefined, 403);
     assert.equal(denied.errorCode, 'AccessDenied');
     assert.equal((await stock(first)).clientId, source.id);
@@ -196,7 +200,7 @@ async function run(name) {
     // The first KTK already changed owner. A pending transfer on the second blocks the whole route.
     const ownershipHold = await transfer(6, [(await stock(second)).id]);
     const holdPath = '/service-orders/' + ownershipHold.order.id;
-    assert.equal((await api(holdPath + '/accept', 'POST')).order.status, 'SCHEDULED');
+    assert.equal((await api(holdPath + '/accept', 'POST')).order.status, 'ACCEPTED');
     const beforeConfirmation = await Promise.all(containers.map(stock));
     const shipping = await order('shipping', 2, numbered(containers));
     const routePath = await createRoute('shipping', [shipping.id], 2, 'VEHICLE');
@@ -219,9 +223,9 @@ async function run(name) {
     const combinedRoute = await createRoute('shipping', roadOrders.map(row => row.id), 2, 'VEHICLE');
     await checkRefusal(combinedRoute, ownershipHold.order.number, second.containerName);
     assert.deepEqual(await Promise.all(containers.map(stock)), beforeConfirmation);
-    assert.equal((await api(holdPath)).order.status, 'SCHEDULED');
+    assert.equal((await api(holdPath)).order.status, 'ACCEPTED');
     await api(holdPath + '/cancellation', 'POST', undefined, 204);
-    await api(holdPath, 'GET', undefined, 404);
+    assert.equal((await api(holdPath)).order.status, 'REJECTED');
     assert.equal((await api(routePath + '/confirm', 'POST', {})).route.status, 'ACCEPTED');
     const cancelError = await cancel('receiving', receiving, 400);
     assert.equal(cancelError.errorMessage, 'ContainerStatus.CancelReceivingInShipping: [' + shipping.code + '; ' + groupedCodes + ']');
@@ -299,7 +303,7 @@ async function run(name) {
     assert.equal((await api('/shipping-orders/' + unnumbered.id)).containers.length, 0);
     assert.deepEqual(await stock(second), beforeLoad);
     assert.deepEqual(await periods(second), beforeStorage);
-    assert.equal((await api(loadHoldPath)).order.status, 'SCHEDULED');
+    assert.equal((await api(loadHoldPath)).order.status, 'ACCEPTED');
     await api(loadHoldPath + '/cancellation', 'POST', undefined, 204);
     await send(load, 'DONE');
     await send(load, 'DONE');
@@ -321,7 +325,7 @@ async function run(name) {
         const draft = await transfer(5, ids);
         const path = '/service-orders/' + draft.order.id;
         const { order } = await api(path + '/accept', 'POST');
-        assert.equal(order.status, 'SCHEDULED');
+        assert.equal(order.status, 'ACCEPTED');
         assert.equal(order.exportQueued, true);
         assert.match(order.outboundDataId, /^[0-9a-f-]{36}$/);
         return path;
@@ -333,11 +337,10 @@ async function run(name) {
     const blockedPath = await schedule([...retained.ids, ...cancelled.ids]);
     const lastOwner = clients.find(client => client.id !== source.id && client.id !== target.id);
     assert.ok(lastOwner, 'Expected a third owner for the second scheduled transfer');
-    const chained = await api('/service-orders', 'POST', { service: 'CHANGE_OWNER', sourceClientId: source.id,
-        clientId: lastOwner.id, isDeferred: true, effectiveDate: day(6), containerOwnerIds: complete.ids }, 201);
-    const chainPath = '/service-orders/' + chained.order.id;
-    assert.equal((await api(chainPath + '/accept', 'POST')).order.status, 'SCHEDULED');
-    assert.equal((await api(completePath + '/cancellation', 'POST', undefined, 409)).code, 'OWNERSHIP_LATER_TRANSFER');
+    const chainRequest = { service: 'CHANGE_OWNER', sourceClientId: target.id, clientId: lastOwner.id,
+        isDeferred: true, effectiveDate: day(6), containerOwnerIds: complete.ids };
+    const blockedChain = await api('/service-orders', 'POST', chainRequest, 409);
+    assert.equal(blockedChain.errorCode, 'ServiceOrder.TransferConflictsWithScheduledOwnerChange');
     assert.equal((await stock(complete.rows[0])).clientId, source.id);
     assert.equal((await periods(complete.rows[0])).length, 1);
     await cancel('receiving', cancelled.doc);
@@ -347,12 +350,14 @@ async function run(name) {
     assert.match(completed.order.outboundDataId, /^[0-9a-f-]{36}$/);
     assert.equal(completed.order.exportExhausted, false);
     assert.equal(completed.containers.length, 2);
-    await api(blockedPath, 'GET', undefined, 404);
+    assert.equal((await api(blockedPath)).order.status, 'REJECTED');
     assert.equal((await stock(retained.rows[0])).clientId, source.id);
     assert.equal((await periods(retained.rows[0])).length, 1);
     assert.equal((await stock(complete.rows[0])).clientId, target.id);
     assert.equal((await periods(complete.rows[0])).length, 2);
-    assert.equal((await api(chainPath)).order.status, 'SCHEDULED');
+    const chained = await api('/service-orders', 'POST', chainRequest, 201);
+    const chainPath = '/service-orders/' + chained.order.id;
+    assert.equal((await api(chainPath + '/accept', 'POST')).order.status, 'ACCEPTED');
     await setDay(6);
     await waitForTransfer(chainPath, state => state.order.status === 'DONE');
     assert.equal((await stock(complete.rows[0])).clientId, lastOwner.id);
@@ -367,7 +372,7 @@ async function run(name) {
         assert.equal((await stock(retained.rows[0])).clientId, newOwner);
         await api('/service-orders/' + immediate.order.id + '/cancellation', 'POST', undefined, 409);
     }
-    console.log('PASS two confirmed future periods in one visit, as-of reporting and terminal cancellation');
+    console.log('PASS successive transfers in one visit, as-of reporting and terminal cancellation');
     console.log('PASS atomic two-container transfer, scheduled shipment blocking, draft, grouped conflicts, shipment blocked by scheduled transfer, partial receiving, dated transfer, storage, repeat-visit cancellation and unnumbered TOS shipment');
 }
 run(process.argv[2]).catch(error => { console.error(error.message); process.exitCode = 1; });

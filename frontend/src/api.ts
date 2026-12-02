@@ -122,7 +122,7 @@ export function getOwnershipAvailable(id: string, query = '', page = 0, effectiv
 export function saveOwnershipSelection(id: string, containerOwnerIds: string[]) { return request<import('./containerStock').OwnershipDetails>('/api/service-orders/' + id + '/containers', { method: 'PUT', body: JSON.stringify(containerOwnerIds.map(containerOwnerId => ({ containerOwnerId }))) }) }
 export function acceptOwnershipOrder(id: string) { return request<import('./containerStock').OwnershipDetails>('/api/service-orders/' + id + '/accept', { method: 'POST' }) }
 export function resendOutboundData(id: string) { return request<void>('/api/outbounddata/resend/' + id, { method: 'PUT' }) }
-export function cancelOwnershipOrder(id: string) { return request<void>('/api/service-orders/' + id + '/cancellation', { method: 'POST' }) }
+export function cancelOwnershipOrder(id: string) { return request<void>('/api/service-orders/' + id + '/reject', { method: 'PUT' }) }
 export function deleteOwnershipOrder(id: string) { return request<void>('/api/service-orders/' + id, { method: 'DELETE' }) }
 
 export async function lookupContainerStock(containerIds: string[]) {

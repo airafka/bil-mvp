@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,5 +73,29 @@ class OwnershipOrderServiceTest {
                 .satisfies(error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.accept(orderId))
                 .satisfies(error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAFT", "ACCEPTED"})
+    void cancellationUsesTheSameRetainedOrderForDraftAndAccepted(String status) {
+        withOrder(status);
+
+        service.cancel(orderId);
+
+        verify(jdbc).queryForObject("select cancel_ownership_order(?,?)", Object.class, orderId, "Заявка отменена");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DONE", "REJECTED"})
+    void completedOrAlreadyRejectedOrdersCannotBeCancelled(String status) {
+        withOrder(status);
+
+        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.cancel(orderId))
+                .satisfies(error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getCode()).isEqualTo("SERVICE_ORDER_CANNOT_CANCEL");
+                    if (status.equals("DONE")) assertThat(error.getSourceCode()).isEqualTo("ServiceOrder.CannotRejectCompletedOrder");
+                });
+        verify(jdbc, never()).queryForObject(contains("cancel_ownership_order"), eq(Object.class), eq(orderId), anyString());
     }
 }
