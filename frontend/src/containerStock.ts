@@ -11,15 +11,17 @@ export type OwnershipHeader = {
   exportQueued: boolean; exportSentAt?: string; exportError?: string; outboundDataId?: string; exportExhausted: boolean
 }
 export type OwnershipVisitPeriod = {
-  date: string; occurredAt: string; orderId: string; orderType: 'RECEIVING_ORDER' | 'SERVICE_ORDER'; orderNumber: number
+  date: string | null; orderId: string; orderType: 'RECEIVING_ORDER' | 'SERVICE_ORDER'; orderNumber: number
   ownerName: string
 }
 export type OwnershipContainer = {
   id: string | null; containerOwnerId: string | null; container: { id: string; code: string }
-  client: { id: string; code: string | null } | null; visitPeriods: OwnershipVisitPeriod[]
+  visitPeriods: OwnershipVisitPeriod[]
 }
 export type OwnershipSelection = { id: string } | { containerOwnerId: string }
-export type OwnershipPage<T> = { content: T[]; number: number; size: number; totalPages: number; totalElements: number }
+export type OwnershipPageMetadata = { number: number; size: number; totalPages: number; totalElements: number }
+export type OwnershipPage<T> = { content: T[] } & OwnershipPageMetadata
+export type OwnershipEquipmentPage = { content: OwnershipContainer[]; page: OwnershipPageMetadata }
 export function historyOrderPath(row: Pick<OwnerHistory, 'orderId' | 'orderType'>) {
   return (row.orderType === 'RECEIVING_ORDER' ? '/receiving-orders/' : row.orderType === 'SHIPPING_ORDER' ? '/shipping-orders/' : '/service-orders/') + row.orderId
 }

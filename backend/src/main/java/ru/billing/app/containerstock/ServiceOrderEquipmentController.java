@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.*;
 import ru.billing.app.containerstock.OwnershipOrderService.Selection;
 import ru.billing.app.containerstock.ServiceOrderEquipment.Filter;
 import ru.billing.app.containerstock.ServiceOrderEquipment.MetaValue;
-import ru.billing.app.containerstock.ServiceOrderEquipment.Row;
+import ru.billing.app.containerstock.ServiceOrderEquipment.Page;
+import ru.billing.app.containerstock.ServiceOrderEquipment.SavedRow;
 
 @RestController
 @RequestMapping("/service-order/{serviceOrderId}/container")
@@ -23,12 +24,12 @@ public class ServiceOrderEquipmentController {
     }
 
     @PostMapping("/page")
-    public ServiceOrderPage<Row> page(@PathVariable UUID serviceOrderId, @RequestBody ServiceOrderPage.Request<Filter> request) {
+    public Page page(@PathVariable UUID serviceOrderId, @RequestBody ServiceOrderPage.Request<Filter> request) {
         return equipment.page(serviceOrderId, request, false);
     }
 
     @PostMapping("/edit/page")
-    public ServiceOrderPage<Row> editPage(@PathVariable UUID serviceOrderId, @RequestBody ServiceOrderPage.Request<Filter> request) {
+    public Page editPage(@PathVariable UUID serviceOrderId, @RequestBody ServiceOrderPage.Request<Filter> request) {
         return equipment.page(serviceOrderId, request, true);
     }
 
@@ -45,11 +46,11 @@ public class ServiceOrderEquipmentController {
     }
 
     @PutMapping
-    public List<Row> save(@PathVariable UUID serviceOrderId, @RequestBody @Valid List<@NotNull @Valid Selection> selected) {
+    public List<SavedRow> save(@PathVariable UUID serviceOrderId, @RequestBody @Valid List<@NotNull @Valid Selection> selected) {
         var saved = orders.select(serviceOrderId, selected);
         return saved.containers().stream()
                 .sorted(Comparator.comparing(link -> link.id().toString()))
-                .map(link -> Row.saved(link, saved.order()))
+                .map(link -> SavedRow.from(link, saved.order()))
                 .toList();
     }
 }

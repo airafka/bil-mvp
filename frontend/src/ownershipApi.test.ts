@@ -5,7 +5,7 @@ import { emptySelectionChanges, isSelected, saveOwnershipSelection, toggleSelect
 afterEach(() => vi.unstubAllGlobals())
 
 function container(code: string, link: string | null, stock: string | null): OwnershipContainer {
-  return { id: link, containerOwnerId: stock, container: { id: code, code }, client: null, visitPeriods: [] }
+  return { id: link, containerOwnerId: stock, container: { id: code, code }, visitPeriods: [] }
 }
 
 describe('сохранение состава заявки на смену собственника', () => {
@@ -15,8 +15,8 @@ describe('сохранение состава заявки на смену со�
 
   it('сохраняет выбранные строки со всех страниц, включая КТК, исчезнувший из подбора', async () => {
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(Response.json({ content: [removed], totalPages: 2 }))
-      .mockResolvedValueOnce(Response.json({ content: [unavailable], totalPages: 2 }))
+      .mockResolvedValueOnce(Response.json({ content: [removed], page: { number: 0, totalPages: 2 } }))
+      .mockResolvedValueOnce(Response.json({ content: [unavailable], page: { number: 1, totalPages: 2 } }))
       .mockResolvedValueOnce(Response.json([]))
     vi.stubGlobal('fetch', fetcher)
     let changes = toggleSelection(emptySelectionChanges(), removed, false)
@@ -35,7 +35,7 @@ describe('сохранение состава заявки на смену со�
 
   it('снимает один недоступный КТК по сохранённому id, сохраняя остальные строки', async () => {
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(Response.json({ content: [unavailable, removed], totalPages: 1 }))
+      .mockResolvedValueOnce(Response.json({ content: [unavailable, removed], page: { number: 0, totalPages: 1 } }))
       .mockResolvedValueOnce(Response.json([removed]))
     vi.stubGlobal('fetch', fetcher)
     const changes = toggleSelection(emptySelectionChanges(), unavailable, false)
@@ -56,7 +56,7 @@ describe('сохранение состава заявки на смену со�
 
   it('при ошибке чтения страницы сохраняет возможность повтора без отправки неполного состава', async () => {
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(Response.json({ content: [removed], totalPages: 2 }))
+      .mockResolvedValueOnce(Response.json({ content: [removed], page: { number: 0, totalPages: 2 } }))
       .mockResolvedValueOnce(Response.json({ detail: 'Ошибка чтения' }, { status: 500 }))
     vi.stubGlobal('fetch', fetcher)
     await expect(saveOwnershipSelection('order', emptySelectionChanges())).rejects.toThrow('Ошибка чтения')

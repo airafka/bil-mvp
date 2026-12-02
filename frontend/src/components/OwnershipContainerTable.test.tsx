@@ -13,19 +13,19 @@ const draft: OwnershipHeader = {
 }
 const receipt: OwnershipVisitPeriod = {
   orderType: 'RECEIVING_ORDER', orderId: 'receipt', orderNumber: 83101, date: '2026-11-22',
-  occurredAt: '2026-11-22T10:00:00Z', ownerName: 'Альфа',
+  ownerName: 'Альфа',
 }
 const earlierTransfer: OwnershipVisitPeriod = {
   orderType: 'SERVICE_ORDER', orderId: 'earlier', orderNumber: 83102, date: '2026-11-24',
-  occurredAt: '2026-11-24T10:00:00Z', ownerName: 'Дельта',
+  ownerName: 'Дельта',
 }
 const laterTransfer: OwnershipVisitPeriod = {
   orderType: 'SERVICE_ORDER', orderId: 'later', orderNumber: 83103, date: '2026-11-25',
-  occurredAt: '2026-11-25T10:00:00Z', ownerName: 'Гамма',
+  ownerName: 'Гамма',
 }
 const container: OwnershipContainer = {
   id: null, containerOwnerId: 'registry', container: { id: 'ktk', code: 'TKRU9000460' },
-  client: null, visitPeriods: [receipt, earlierTransfer, laterTransfer],
+  visitPeriods: [receipt, earlierTransfer, laterTransfer],
 }
 const badge = 'Текущая заявка'
 
@@ -74,11 +74,13 @@ it('оставляет КТК в таблице с пустой историей
   expect(unchecked).not.toContain(badge)
 })
 
-it('берёт московский день фактического события из UTC', () => {
-  const period = { ...receipt, date: '2026-11-22', occurredAt: '2026-11-22T21:05:08.000001Z' }
-  const html = render(draft, { ...container, id: 'line', visitPeriods: [period] })
-  expect(html).toContain('23.11.2026')
-  expect(html).toContain(period.occurredAt)
+it('отображает календарные даты из API и сохраняет порядок сервера у двух передач в один день', () => {
+  const periods = [receipt, { ...laterTransfer, date: earlierTransfer.date }, earlierTransfer]
+  const html = render(draft, { ...container, id: 'line', visitPeriods: periods })
+  expect(html).toContain('<time dateTime="2026-11-22">22.11.2026</time>')
+  expect(html.match(/<time dateTime="2026-11-24">24\.11\.2026<\/time>/g)).toHaveLength(2)
+  expect(html.indexOf(String(receipt.orderNumber))).toBeLessThan(html.indexOf(String(laterTransfer.orderNumber)))
+  expect(html.indexOf(String(laterTransfer.orderNumber))).toBeLessThan(html.indexOf(String(earlierTransfer.orderNumber)))
 })
 
 it('помечает только фактическую передачу с типом и идентификатором открытой выполненной заявки', () => {

@@ -14,7 +14,7 @@ import {
   getOwnershipOrder, getOwnershipOrders, saveOwnershipSelection, toggleSelection, updateOwnershipOrder,
 } from '../ownershipApi'
 import { businessDateLabel, moscowInstantLabel, useApplicationClock } from '../applicationClock'
-import type { OwnershipContainer, OwnershipPage, OwnershipHeader } from '../containerStock'
+import type { OwnershipEquipmentPage, OwnershipHeader, OwnershipPage, OwnershipPageMetadata } from '../containerStock'
 import type { ReferenceOption } from '../domain'
 import '../ownership-order.css'
 
@@ -28,7 +28,7 @@ function OwnershipTabs({ tab, change, disabled = false, beforeCreate = false }: 
     <button type="button" role="tab" aria-selected={tab === 'containers'} className={'step ' + (tab === 'containers' ? 'current' : '')} disabled={disabled || beforeCreate} title={beforeCreate ? 'Сначала создайте заявку' : undefined} onClick={() => change?.('containers')}>Оборудование</button>
   </div>
 }
-function Pagination({ data, change }: { data: OwnershipPage<unknown>; change: (page: number) => void }) {
+function Pagination({ data, change }: { data: OwnershipPageMetadata; change: (page: number) => void }) {
   return data.totalPages > 1 && <div className="pagination"><button disabled={!data.number} onClick={() => change(data.number - 1)}>Назад</button><span>{data.number + 1} / {data.totalPages}</span><button disabled={data.number + 1 >= data.totalPages} onClick={() => change(data.number + 1)}>Далее</button></div>
 }
 
@@ -123,7 +123,7 @@ function OwnershipOrderCard({ id }: { id: string }) {
   const [clients, setClients] = useState<ReferenceOption[]>([])
   const [selection, setSelection] = useState(emptySelectionChanges)
   const [page, setPage] = useState(0), [revision, setRevision] = useState(0)
-  const [equipment, setEquipment] = useState<{ key: string; data: OwnershipPage<OwnershipContainer> } | null>(null)
+  const [equipment, setEquipment] = useState<{ key: string; data: OwnershipEquipmentPage } | null>(null)
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const draft = order?.status === 'DRAFT', editing = draft && params.get('edit') === '1'
@@ -260,7 +260,7 @@ function OwnershipOrderCard({ id }: { id: string }) {
         {editing && headerDirty && <p className="composition-hint">Подбор использует сохранённые поля вкладки «Основное».</p>}
         <OwnershipContainerTable order={order} rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={editing} selection={editing ? selection : undefined} busy={busy}
           onToggle={(row, checked) => setSelection(previous => toggleSelection(previous, row, checked))} />
-        {equipmentPage && <Pagination data={equipmentPage} change={setPage} />}
+        {equipmentPage && <Pagination data={equipmentPage.page} change={setPage} />}
       </>}
     </div>
 

@@ -1,15 +1,15 @@
-import type { OwnershipContainer, OwnershipHeader, OwnershipPage, OwnershipSelection } from './containerStock'
+import type { OwnershipContainer, OwnershipEquipmentPage, OwnershipHeader, OwnershipPage, OwnershipSelection } from './containerStock'
 import { request } from './http'
 
 function pageRequest<T>(url: string, page: number, size: number, sortingColumn: string, sortingDirection: 'ASC' | 'DESC') {
-  return request<OwnershipPage<T>>(url, {
+  return request<T>(url, {
     method: 'POST',
     body: JSON.stringify({ pageInfo: { page, size }, filter: { sortingColumn, sortingDirection } }),
   })
 }
 
 export function getOwnershipOrders(page: number) {
-  return pageRequest<OwnershipHeader>('/service-order/page', page, 20, 'number', 'DESC')
+  return pageRequest<OwnershipPage<OwnershipHeader>>('/service-order/page', page, 20, 'number', 'DESC')
 }
 
 export function getOwnershipOrder(id: string) {
@@ -40,7 +40,7 @@ export function deleteOwnershipOrder(id: string) {
 
 export function getOwnershipContainers(id: string, editing: boolean, page: number, size = 20) {
   const path = '/service-order/' + id + '/container/' + (editing ? 'edit/page' : 'page')
-  return pageRequest<OwnershipContainer>(path, page, size, 'container.code', 'ASC')
+  return pageRequest<OwnershipEquipmentPage>(path, page, size, 'container.code', 'ASC')
 }
 
 export type SelectionChanges = {
@@ -81,7 +81,7 @@ export async function saveOwnershipSelection(id: string, changes: SelectionChang
       for (const row of saved.content) {
         if (row.id && !changes.removed.has(row.id)) selection.set(row.container.id, { id: row.id })
       }
-      totalPages = saved.totalPages
+      totalPages = saved.page.totalPages
       page++
     } while (page < totalPages)
   }

@@ -1,8 +1,10 @@
 package ru.billing.app.containerstock;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -22,13 +24,19 @@ import ru.billing.app.error.ApiException;
 @Service
 class ServiceOrderEquipment {
     record Reference(UUID id, String code) {}
-    record Row(UUID id, UUID containerOwnerId, Reference container, Reference client,
-            @JsonIgnore UUID containerVisitId, List<VisitPeriod> visitPeriods) implements OwnershipOrderService.VisitItem {
-        static Row saved(Link row, Header header) {
-            return new Row(row.id(), row.containerOwnerId(), new Reference(row.containerId(), row.containerName()),
-                    new Reference(header.sourceClientId(), header.sourceClientName()), row.containerVisitId(), row.visitPeriods());
+    record SavedRow(UUID id, UUID containerOwnerId, Reference container, Reference client, List<VisitPeriod> visitPeriods) {
+        static SavedRow from(Link row, Header header) {
+            return new SavedRow(row.id(), row.containerOwnerId(), new Reference(row.containerId(), row.containerName()),
+                    new Reference(header.sourceClientId(), header.sourceClientName()), row.visitPeriods());
         }
     }
+    record Period(String orderType, UUID orderId, long orderNumber,
+            @JsonInclude(JsonInclude.Include.ALWAYS) LocalDate date, String ownerName) {}
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    record Row(UUID id, UUID containerOwnerId, Reference container, @JsonIgnore UUID containerVisitId,
+            List<Period> visitPeriods) implements OwnershipOrderService.VisitItem<Period> {}
+    record Page(List<Row> content, PageMetadata page) {}
+    record PageMetadata(int size, int number, long totalElements, int totalPages) {}
     record MetaValue(UUID[] ids, String code) {}
     // ALIS uses ContainerFilter for saved rows and SearchString for the edit-page 'container' field.
     record ContainerFilter(UUID id, List<UUID> anyOfId, TextSearch code, List<String> codes, String containerType,
@@ -70,12 +78,16 @@ class ServiceOrderEquipment {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ServiceOrderPage<Row> page(UUID id, ServiceOrderPage.Request<Filter> request, boolean edit) {
+    public Page page(UUID id, ServiceOrderPage.Request<Filter> request, boolean edit) {
         var query = query(id, request.filter(), edit, false);
         long total = jdbc.queryForObject("select count(*) " + query.from(), Long.class, query.args().toArray());
         String sql = "select r.* " + query.from() + " order by " + sorting(request.filter(), edit) + " limit ? offset ?";
         List<Row> rows = jdbc.query(sql, (rs, n) -> row(rs), query.withPagination(request));
-        return ServiceOrderPage.of(orders.withVisitPeriods(rows), request.page(), request.size(), total);
+        orders.loadVisitPeriods(rows,
+                "case when h.id = v.receiving_container_owner_history_id then 0 else 1 end, s.transferred_at, s.completion_at, s.id",
+                ServiceOrderEquipment::period);
+        int size = request.size();
+        return new Page(rows, new PageMetadata(size, request.page(), total, (int) Math.ceilDiv(total, size)));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -174,7 +186,13 @@ class ServiceOrderEquipment {
     private static Row row(ResultSet rs) throws SQLException {
         return new Row(rs.getObject("link_id", UUID.class), rs.getObject("owner_id", UUID.class),
                 new Reference(rs.getObject("container_id", UUID.class), rs.getString("container_code")),
-                new Reference(rs.getObject("client_id", UUID.class), rs.getString("client_code")),
                 rs.getObject("container_visit_id", UUID.class), new ArrayList<>());
+    }
+
+    private static Period period(ResultSet rs) throws SQLException {
+        String type = rs.getString("order_type");
+        String dateColumn = "RECEIVING_ORDER".equals(type) ? "event_date" : "transferred_at";
+        return new Period(type, rs.getObject("order_id", UUID.class), rs.getLong("order_number"),
+                rs.getObject(dateColumn, LocalDate.class), rs.getString("owner_name"));
     }
 }

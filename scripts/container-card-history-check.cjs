@@ -40,6 +40,16 @@ async function main() {
     }
     assert.deepEqual(rows(await card(container)), [receipt]);
     const transfer = await test.transfer(container, test.b, arrivalDay);
+    // The receipt at 00:05 Moscow belongs to arrivalDay even though its UTC date is the previous day.
+    const equipment = await fetch('http://127.0.0.1:8355/service-order/' + transfer + '/container/page', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageInfo: { page: 0, size: 1 }, filter: {} })
+    });
+    assert.equal(equipment.status, 200);
+    const [row] = (await equipment.json()).content;
+    assert.deepEqual(row.visitPeriods.map(period => [period.orderId, period.date]), [
+        [receipt, arrivalDay], [transfer, arrivalDay]
+    ]);
     const shipping = await test.ship(container);
     const result = await card(container);
     assert.deepEqual(rows(result), [shipping, transfer, receipt]);

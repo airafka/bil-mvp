@@ -47,12 +47,12 @@ public class OwnershipOrderService {
     }
     public record Selection(UUID id,UUID containerOwnerId) {}
     public record VisitPeriod(LocalDate date, OffsetDateTime occurredAt, UUID orderId, String orderType, long orderNumber, String ownerName, String transferStatus) {}
-    interface VisitItem {
+    interface VisitItem<P> {
         UUID containerVisitId();
-        List<VisitPeriod> visitPeriods();
+        List<P> visitPeriods();
     }
     public record Link(UUID id,UUID containerOwnerId,UUID containerId,String containerName,String containerType,
-            UUID clientId,String clientName,String status,UUID containerVisitId,UUID expectedClientId,String resultStatus,String resultReason,List<VisitPeriod> visitPeriods) implements VisitItem {}
+            UUID clientId,String clientName,String status,UUID containerVisitId,UUID expectedClientId,String resultStatus,String resultReason,List<VisitPeriod> visitPeriods) implements VisitItem<VisitPeriod> {}
     public record Header(UUID id,long number,UUID clientId,String clientName,String service,String comment,
             String status,OffsetDateTime completionAt,long containerQuantity,LocalDate effectiveDate,UUID sourceClientId,String sourceClientName,
             boolean exportQueued,OffsetDateTime exportSentAt,String exportError,UUID outboundDataId,boolean exportExhausted,OffsetDateTime createdAt) {
@@ -152,15 +152,29 @@ public class OwnershipOrderService {
             rs.getString("container_name"),rs.getString("container_type"),rs.getObject("client_id",UUID.class),rs.getString("client_name"),rs.getString("status"),rs.getObject("container_visit_id",UUID.class),
             rs.getObject("expected_client_id",UUID.class),rs.getString("result_status"),rs.getString("result_reason"),new ArrayList<>());
     }
-    <T extends VisitItem> List<T> withVisitPeriods(List<T> rows) {
-        var periodsByVisit = new HashMap<UUID, List<VisitPeriod>>();
-        for (T row : rows) {
+    private List<Link> withVisitPeriods(List<Link> rows) {
+        loadVisitPeriods(rows, "h.occurred_at, h.created_at, h.id",
+                rs -> new VisitPeriod(rs.getObject("event_date", LocalDate.class), rs.getObject("occurred_at", OffsetDateTime.class),
+                        rs.getObject("order_id", UUID.class), rs.getString("order_type"), rs.getLong("order_number"),
+                        rs.getString("owner_name"), rs.getString("result_status")));
+        return rows;
+    }
+
+    @FunctionalInterface
+    interface PeriodReader<P> {
+        P read(java.sql.ResultSet rs) throws java.sql.SQLException;
+    }
+
+    <P> void loadVisitPeriods(List<? extends VisitItem<P>> rows, String orderBy, PeriodReader<P> reader) {
+        var periodsByVisit = new HashMap<UUID, List<P>>();
+        for (var row : rows) {
             if (row.containerVisitId() != null) periodsByVisit.put(row.containerVisitId(), row.visitPeriods());
         }
-        if (periodsByVisit.isEmpty()) return rows;
+        if (periodsByVisit.isEmpty()) return;
 
         jdbc.query("""
-            select p.container_visit_id, h.occurred_at, (h.occurred_at at time zone 'Europe/Moscow')::date as effective_date,
+            select p.container_visit_id, h.occurred_at, (h.occurred_at at time zone 'Europe/Moscow')::date as event_date,
+                   s.transferred_at,
                    h.order_id, h.order_type, coalesce(r.number, s.number) as order_number,
                    owner.name as owner_name,
                    case when s.status='DONE' then 'APPLIED' end as result_status
@@ -172,14 +186,10 @@ public class OwnershipOrderService {
             left join service_order s on s.id=p.service_order_id
             where p.container_visit_id=any (?::uuid[]) and v.cancellation_container_owner_history_id is null
               and (h.id=v.receiving_container_owner_history_id or s.status='DONE')
-            order by p.container_visit_id,h.occurred_at,h.created_at,h.id
-            """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
-                var period = new VisitPeriod(rs.getObject("effective_date", LocalDate.class), rs.getObject("occurred_at", OffsetDateTime.class),
-                        rs.getObject("order_id", UUID.class), rs.getString("order_type"), rs.getLong("order_number"),
-                        rs.getString("owner_name"), rs.getString("result_status"));
-                periodsByVisit.get(rs.getObject("container_visit_id", UUID.class)).add(period);
+            order by p.container_visit_id,
+            """ + orderBy, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                periodsByVisit.get(rs.getObject("container_visit_id", UUID.class)).add(reader.read(rs));
             }, (Object) periodsByVisit.keySet().toArray(UUID[]::new));
-        return rows;
     }
     private List<Link> links(UUID id){
         return jdbc.query("""
