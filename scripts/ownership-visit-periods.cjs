@@ -35,19 +35,6 @@ async function main() {
     const applied = await x.transfer(containerId, x.b, '2026-09-15');
     assert.equal((await details(applied)).order.status, 'DONE');
     const done = ['2026-09-15', applied, 'APPLIED'];
-    const pending = await x.transfer(containerId, x.c, '2026-09-18');
-    const plan = ['2026-09-18', pending, 'PLANNED'];
-    expectPeriods((await details(applied)).containers[0], [receipt, done, plan]);
-    assert.deepEqual(await candidates('2026-09-16', x.b, x.a), []);
-    async function cancelScheduled(id) {
-        const path = '/service-orders/' + id;
-        await api(path + '/reject', 'PUT', undefined, 204);
-        const rejected = await details(id);
-        assert.equal(rejected.order.status, 'REJECTED');
-        assert.equal(rejected.containers[0].containerId, containerId);
-        assert.equal(sql("select count(*) from outbound_data where entity_type='SERVICE_ORDER' and root_object_id='" + id + "'"), '0');
-    }
-    await cancelScheduled(pending);
     const firstVisit = (await details(applied)).containers[0];
     expectPeriods(firstVisit, [receipt, done]);
 
@@ -60,16 +47,14 @@ async function main() {
     assert.deepEqual(await candidates('2026-09-20', x.a, x.b), []);
     const newReceipt = ['2026-09-21', second.receiving, 'RECEIVING_ORDER'];
     const newDraft = await api('/service-orders', 'POST', { clientId: x.b, sourceClientId: x.a,
-        service: 'CHANGE_OWNER', effectiveDate: '2026-09-23', containerOwnerIds: [ownerId] }, 201);
+        service: 'CHANGE_OWNER', effectiveDate: '2026-09-21', containerOwnerIds: [ownerId] }, 201);
     const path = '/service-orders/' + newDraft.order.id;
     assert.equal(newDraft.order.status, 'DRAFT');
     expectPeriods(newDraft.containers[0], [newReceipt]);
-    const confirmed = await api(path + '/accept', 'POST');
-    assert.equal(confirmed.order.status, 'ACCEPTED');
-    expectPeriods(confirmed.containers[0], [newReceipt, ['2026-09-23', newDraft.order.id, 'PLANNED']]);
-    await cancelScheduled(newDraft.order.id);
-    expectPeriods((await candidates('2026-09-23', x.a, x.b))[0], [newReceipt]);
+    const completed = await api(path + '/accept', 'POST');
+    assert.equal(completed.order.status, 'DONE');
+    expectPeriods(completed.containers[0], [newReceipt, ['2026-09-21', newDraft.order.id, 'APPLIED']]);
     expectPeriods((await details(applied)).containers[0], [receipt, done]);
-    console.log('PASS: receipt-day boundary, applied and pending periods, cancellation, create/edit pickers, separate visits and saved orders');
+    console.log('PASS: receipt-day boundary, applied periods, create/edit pickers, separate visits and saved orders');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

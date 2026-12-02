@@ -7,8 +7,8 @@ import { Notification } from '../components/Notification'
 import { ActionIcon } from '../components/ActionIcon'
 import { RowActions } from '../components/RowActions'
 import { UiInput, UiSelect, UiTextarea } from '../components/FormControls'
-import { getReferenceOptions, getOwnershipOrders, getOwnershipOrder, createOwnershipOrder, updateOwnershipOrder, getOwnershipAvailable, getOwnershipAvailableForCreate, acceptOwnershipOrder, cancelOwnershipOrder, deleteOwnershipOrder, resendOutboundData } from '../api'
-import { businessDateLabel, shiftBusinessDate, useApplicationClock } from '../applicationClock'
+import { ApiError, getReferenceOptions, getOwnershipOrders, getOwnershipOrder, createOwnershipOrder, updateOwnershipOrder, getOwnershipAvailable, getOwnershipAvailableForCreate, acceptOwnershipOrder, deleteOwnershipOrder, resendOutboundData } from '../api'
+import { businessDateLabel, useApplicationClock } from '../applicationClock'
 import { historyOrderPath, type OwnershipContainer, type OwnershipDetails, type OwnershipHeader, type OwnershipVisitPeriod } from '../containerStock'
 import type { PagedResponse, ReferenceOption } from '../domain'
 import '../ownership-order.css'
@@ -35,12 +35,6 @@ export function OwnershipOrderRegistryPage() {
   const [deleting, setDeleting] = useState<OwnershipHeader | null>(null), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
   useEffect(() => { let active = true; getOwnershipOrders('', page).then(v => { if (active) setData(v) }).catch(e => { if (active) setError(errorText(e)) }); return () => { active = false } }, [page, revision, clock.date])
-  const hasAccepted = data?.items.some(row => row.status === 'ACCEPTED')
-  useEffect(() => {
-    if (!hasAccepted || busy || deleting) return
-    const timer = window.setInterval(() => { if (!document.hidden) setRevision(value => value + 1) }, 5000)
-    return () => window.clearInterval(timer)
-  }, [hasAccepted, busy, deleting])
   async function remove() {
     if (!deleting || busy) return
     setBusy(true); setError('')
@@ -51,9 +45,9 @@ export function OwnershipOrderRegistryPage() {
     <div className="page-header"><h1>Смена собственника КТК</h1><div className="header-actions"><Link className="secondary-button" to="/container-owners">К остаткам</Link><Link className="primary-button create-action-button" to="/service-orders/new"><ActionIcon name="plus" /> Создать</Link></div></div>
     {error && <Notification kind="error">{error}</Notification>}{message && <Notification kind="success">{message}</Notification>}
     <TableReveal loading={!data && !error}>
-      <div className="table-wrap"><table className="ownership-registry-table"><thead><tr><th className="registry-index">№</th><th>Номер заявки</th><th>Новый собственник</th><th>Количество КТК</th><th>Статус</th><th>Дата передачи</th><th>Подтверждено (UTC)</th><th>Комментарий</th><th className="registry-actions" aria-label="Действия" /></tr></thead><tbody>
+      <div className="table-wrap"><table className="ownership-registry-table"><thead><tr><th className="registry-index">№</th><th>Номер заявки</th><th>Новый собственник</th><th>Количество КТК</th><th>Статус</th><th>Дата передачи</th><th>Проведено (UTC)</th><th>Комментарий</th><th className="registry-actions" aria-label="Действия" /></tr></thead><tbody>
         {!data && !error && <tr><td colSpan={9}>Загружаем заявки…</td></tr>}{data?.items.length === 0 && <tr><td colSpan={9}>Заявок пока нет</td></tr>}
-        {data?.items.map((row, index) => <RecordRow to={'/service-orders/' + row.id} key={row.id}><td className="registry-index">{data.page * data.size + index + 1}</td><td><Link className="order-code" to={'/service-orders/' + row.id}>{row.number}</Link></td><td>{row.clientName}</td><td>{row.containerQuantity}</td><td><StatusBadge status={row.status} /></td><td>{row.effectiveDate ? businessDateLabel(row.effectiveDate) : '—'}</td><td>{completedAt(row.completionAt)}</td><td>{row.comment || '—'}</td><td className="registry-actions"><RowActions label={'Действия с заявкой ' + row.number} disabled={busy} actions={[{ label: 'Открыть', to: '/service-orders/' + row.id }, ...(row.status === 'DRAFT' ? [{ label: 'Изменить', to: '/service-orders/' + row.id + '?edit=1' }, { label: 'Удалить', onClick: () => setDeleting(row) }] : [])]} /></td></RecordRow>)}
+        {data?.items.map((row, index) => <RecordRow to={'/service-orders/' + row.id} key={row.id}><td className="registry-index">{data.page * data.size + index + 1}</td><td><Link className="order-code" to={'/service-orders/' + row.id}>{row.number}</Link></td><td>{row.clientName}</td><td>{row.containerQuantity}</td><td><StatusBadge status={row.status} /></td><td>{row.effectiveDate ? businessDateLabel(row.effectiveDate) : '—'}</td><td>{row.status === 'DONE' ? completedAt(row.completionAt) : '—'}</td><td>{row.comment || '—'}</td><td className="registry-actions"><RowActions label={'Действия с заявкой ' + row.number} disabled={busy} actions={[{ label: 'Открыть', to: '/service-orders/' + row.id }, ...(row.status === 'DRAFT' ? [{ label: 'Изменить', to: '/service-orders/' + row.id + '?edit=1' }, { label: 'Удалить', onClick: () => setDeleting(row) }] : [])]} /></td></RecordRow>)}
       </tbody></table></div>{data && <Pagination data={data} change={value => { setPage(value); setData(null) }} />}
     </TableReveal>
     {deleting && <div className="modal-backdrop"><div className="ownership-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ownership-delete-title"><h2 id="ownership-delete-title">Удалить заявку {deleting.number}?</h2><p>Черновик будет удалён, выбранные КТК освободятся для других заявок.</p><div className="ownership-delete-dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(null)}>Отмена</button><button className="primary-button" disabled={busy} onClick={remove}>{busy ? 'Удаляем…' : 'Удалить'}</button></div></div></div>}
@@ -63,8 +57,6 @@ export function OwnershipOrderRegistryPage() {
 export function OwnershipOrderCreatePage() {
   const { clock } = useApplicationClock()
   const [enteredDate, setEnteredDate] = useState<string>()
-  const [isDeferred, setDeferred] = useState(false)
-  const tomorrow = shiftBusinessDate(clock.date, 1)
   const effectiveDate = enteredDate ?? clock.date
   const [sourceClient, setSourceClient] = useState('')
   const [clients, setClients] = useState<ReferenceOption[]>([]), [client, setClient] = useState(''), [comment, setComment] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
@@ -79,7 +71,7 @@ export function OwnershipOrderCreatePage() {
     clearSelection()
   }
   useEffect(() => {
-    if (tab !== 'containers' || !sourceClient || !client || !effectiveDate) return
+    if (tab !== 'containers' || !sourceClient || !client || !effectiveDate || effectiveDate > clock.date) return
     let active = true
     getOwnershipAvailableForCreate(client, '', page, effectiveDate, sourceClient)
       .then(value => { if (active) setAvailable(value) })
@@ -91,7 +83,7 @@ export function OwnershipOrderCreatePage() {
     else if (!client) setError('Выберите нового собственника КТК')
     else if (client === sourceClient) setError('Прежний и новый собственники должны различаться')
     else if (!effectiveDate) setError('Укажите дату передачи')
-    else if (isDeferred !== (effectiveDate > clock.date)) setError(isDeferred ? 'Выберите будущую дату передачи' : 'Выберите сегодняшнюю или прошедшую дату передачи')
+    else if (effectiveDate > clock.date) setError('Дата передачи должна быть не позднее рабочей даты')
     else return true
     setTab('main')
     return false
@@ -106,7 +98,7 @@ export function OwnershipOrderCreatePage() {
     if (lock.current) return
     if (!checkFields()) return
     lock.current = true; setBusy(true); setError('')
-    try { const result = await createOwnershipOrder(client, comment, [...selected], effectiveDate, sourceClient, isDeferred); navigate('/service-orders/' + result.order.id) }
+    try { const result = await createOwnershipOrder(client, comment, [...selected], effectiveDate, sourceClient); navigate('/service-orders/' + result.order.id) }
     catch (e) { setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
   }
   return <section className="form-page ownership-page"><div className="page-header"><h1>Новая смена собственника КТК</h1><div className="header-actions"><CloseLink /><button className={tab === 'main' ? 'primary-button' : 'secondary-button'} disabled={busy} onClick={() => changeTab(tab === 'main' ? 'containers' : 'main')}>{tab === 'main' ? 'Далее →' : '← Назад'}</button>{tab === 'containers' && <button className="primary-button" disabled={busy} onClick={create}>{busy ? 'Сохраняем…' : 'Создать'}</button>}</div></div>
@@ -125,8 +117,7 @@ export function OwnershipOrderCreatePage() {
           }}><option value="" hidden disabled />{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</UiSelect></label>
           <label className="field horizontal-field"><span>Новый собственник <b>*</b></span><UiSelect required disabled={busy} value={client} onChange={e => { setClient(e.target.value); clearSelection(); setError('') }}><option value="" hidden disabled />{clients.filter(c => c.id !== sourceClient).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</UiSelect></label>
           <label className="field horizontal-field"><span>Операция</span><UiInput value="Смена собственника КТК" readOnly /></label>
-          <label className="field horizontal-field"><span>Дата будущая</span><UiInput type="checkbox" checked={isDeferred} disabled={busy} onChange={e => { setDeferred(e.target.checked); setEnteredDate(e.target.checked ? tomorrow : clock.date); setError('') }} /></label>
-          <label className="field horizontal-field"><span>Дата передачи <b>*</b></span><UiInput type="date" required min={isDeferred ? tomorrow : undefined} max={isDeferred ? "9999-12-31" : clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEnteredDate(e.target.value); setError('') }} /></label>
+          <label className="field horizontal-field"><span>Дата передачи <b>*</b></span><UiInput type="date" required max={clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEnteredDate(e.target.value); setError('') }} /></label>
         </div><div className="form-fields-column"><div className="field horizontal-field"><span>Статус</span><div className="ownership-status-field"><StatusBadge status="DRAFT" /></div></div></div></div>
       </section>
       <section className="form-section ui-form-section"><div className="form-section-heading"><h2>Дополнительная информация</h2></div><label className="field horizontal-field ownership-comment"><span>Комментарий</span><UiTextarea disabled={busy} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} placeholder="Введите комментарий" /></label></section>
@@ -139,9 +130,6 @@ export function OwnershipOrderCreatePage() {
 export function OwnershipOrderViewPage() {
   const { clock } = useApplicationClock()
   const [effectiveDate, setEffectiveDate] = useState('')
-  const [isDeferred, setDeferred] = useState(false)
-  const [confirmCancel, setConfirmCancel] = useState(false)
-  const tomorrow = shiftBusinessDate(clock.date, 1)
   const { ownershipOrderId = '' } = useParams()
   const [client, setClient] = useState(''), [clients, setClients] = useState<ReferenceOption[]>([])
   const [params, setParams] = useSearchParams()
@@ -152,7 +140,7 @@ export function OwnershipOrderViewPage() {
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0)
   const lock = useRef(false)
   const loadedOrderId = useRef('')
-  function apply(value: OwnershipDetails) { loadedOrderId.current = value.order.id; setData(value); setClient(value.order.clientId); setDeferred(value.order.isDeferred); setEffectiveDate(value.order.effectiveDate || ''); setComment(value.order.comment || ''); setSelected(new Set(value.containers.map(c => c.containerOwnerId))) }
+  function apply(value: OwnershipDetails) { loadedOrderId.current = value.order.id; setData(value); setClient(value.order.clientId); setEffectiveDate(value.order.effectiveDate || ''); setComment(value.order.comment || ''); setSelected(new Set(value.containers.map(c => c.containerOwnerId))) }
   useEffect(() => {
     if (busy || (editingRequested && loadedOrderId.current === ownershipOrderId)) return
     let active = true
@@ -168,28 +156,32 @@ export function OwnershipOrderViewPage() {
   }, [editing])
   const awaitingDelivery = !!data?.order.exportQueued && !data.order.exportSentAt && !data.order.exportExhausted
   useEffect(() => {
-    if ((data?.order.status !== 'ACCEPTED' && !awaitingDelivery) || busy) return
+    if (!awaitingDelivery || busy) return
     let active = true
-    const refresh = () => { if (!document.hidden) getOwnershipOrder(ownershipOrderId).then(value => { if (active) { apply(value); if (data?.order.status === 'ACCEPTED' && value.order.status === 'DONE') setMessage('Смена собственника выполнена.') } }).catch(e => { if (active) setError(errorText(e)) }) }
+    const refresh = () => { if (!document.hidden) getOwnershipOrder(ownershipOrderId).then(value => { if (active) apply(value) }).catch(e => { if (active) setError(errorText(e)) }) }
     const timer = window.setInterval(refresh, 5000)
     return () => { active = false; window.clearInterval(timer) }
-  }, [ownershipOrderId, data?.order.status, awaitingDelivery, busy])
-  useEffect(() => { if (!editing || !effectiveDate || !client) return; let active = true; getOwnershipAvailable(ownershipOrderId, '', page, effectiveDate, client).then(v => { if (active) setAvailable(v) }).catch(e => { if (active) setError(errorText(e)) }); return () => { active = false } }, [ownershipOrderId, editing, page, revision, clock.date, effectiveDate, client])
-  function clearSelection() { setSelected(new Set()); setAvailable(null); setPage(0); setError('') }
-  function changeTab(value: 'main' | 'containers') { if (editing && value === 'containers' && !effectiveDate) { setError('Укажите дату передачи'); return }; setParams({ ...(editing ? { edit: '1' } : {}), ...(value === 'containers' ? { tab: value } : {}) }, { replace: true }) }
+  }, [ownershipOrderId, awaitingDelivery, busy])
+  useEffect(() => { if (!editing || !effectiveDate || effectiveDate > clock.date || !client) return; let active = true; getOwnershipAvailable(ownershipOrderId, '', page, effectiveDate, client).then(v => { if (active) setAvailable(v) }).catch(e => { if (active) setError(errorText(e)) }); return () => { active = false } }, [ownershipOrderId, editing, page, revision, clock.date, effectiveDate, client])
+  function resetCandidates() { setAvailable(null); setPage(0); setError('') }
+  function changeTab(value: 'main' | 'containers') { if (editing && value === 'containers' && (!effectiveDate || effectiveDate > clock.date)) { setError(!effectiveDate ? 'Укажите дату передачи' : 'Дата передачи должна быть не позднее рабочей даты'); return }; setParams({ ...(editing ? { edit: '1' } : {}), ...(value === 'containers' ? { tab: value } : {}) }, { replace: true }) }
   function finishEditing() { setParams(tab === 'containers' ? { tab } : {}, { replace: true }); setAvailable(null); setPage(0) }
   async function save(accept: boolean) {
     if (lock.current) return
     if (editing && !effectiveDate) { setError('Укажите дату передачи'); return }
-    if (editing && isDeferred !== (effectiveDate > clock.date)) { setError(isDeferred ? 'Выберите будущую дату передачи' : 'Выберите сегодняшнюю или прошедшую дату передачи'); return }
+    if (editing && effectiveDate > clock.date) { setError('Дата передачи должна быть не позднее рабочей даты'); return }
     if (editing && (!client || client === data?.order.sourceClientId)) { setError('Выберите нового собственника, отличного от прежнего'); return }
     lock.current = true; setBusy(true); setError(''); setMessage('')
     try {
       const result = accept
         ? await acceptOwnershipOrder(ownershipOrderId)
-        : await updateOwnershipOrder(ownershipOrderId, comment, effectiveDate, { clientId: client, isDeferred, containerOwnerIds: [...selected] })
-      apply(result); finishEditing(); setRevision(v => v + 1); setMessage(accept ? (result.order.status === 'DONE' ? 'Смена собственника выполнена.' : 'Заявка ожидает выполнения.') : 'Заявка сохранена')
-    } catch (e) { setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
+        : await updateOwnershipOrder(ownershipOrderId, comment, effectiveDate, { clientId: client, containerOwnerIds: [...selected] })
+      apply(result); finishEditing(); setRevision(v => v + 1); setMessage(accept ? 'Смена собственника выполнена.' : 'Заявка сохранена')
+    } catch (e) {
+      if (editing && e instanceof ApiError && e.code === 'OWNERSHIP_DATE_UNAVAILABLE') {
+        setError(`${e.message}. Измените дату или подберите другой состав на вкладке «КТК».`)
+      } else setError(errorText(e))
+    } finally { lock.current = false; setBusy(false) }
   }
   async function resend() {
     if (lock.current || !data?.order.outboundDataId) return
@@ -200,37 +192,26 @@ export function OwnershipOrderViewPage() {
       setMessage('Пакет поставлен в очередь на повторную отправку.')
     } catch (e) { setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
   }
-  async function cancel() {
-    if (lock.current || !data) return
-    lock.current = true; setBusy(true); setError(''); setMessage('')
-    try {
-      await cancelOwnershipOrder(ownershipOrderId)
-      setConfirmCancel(false)
-      apply(await getOwnershipOrder(ownershipOrderId))
-      setMessage('Заявка отменена.')
-    } catch (e) { setConfirmCancel(false); setError(errorText(e)) } finally { lock.current = false; setBusy(false) }
-  }
   function toggle(id: string, checked: boolean) { setSelected(previous => { const next = new Set(previous); if (checked) next.add(id); else next.delete(id); return next }) }
   if (!data) return <section className="form-page"><div className="page-header"><h1>Смена собственника КТК</h1><CloseLink /></div>{error ? <Notification kind="error">{error}</Notification> : <p role="status">Загружаем заявку…</p>}</section>
+  const needsDateChange = draft && (data.order.effectiveDate ?? '') > clock.date
   const rows = editing ? available?.items ?? [] : data.containers
   return <section className="form-page ownership-page"><div className="page-header"><h1>Смена собственника КТК №{data.order.number}</h1><div className="header-actions">
-    {editing ? <><button className="secondary-button" disabled={busy} onClick={() => { apply(data); finishEditing(); setError('') }}>Отмена</button>{tab === 'containers' && <button className="secondary-button" disabled={busy} onClick={() => changeTab('main')}>← Назад</button>}<button className="primary-button" disabled={busy} onClick={() => save(false)}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>{tab === 'main' && <button className="primary-button" disabled={busy} onClick={() => changeTab('containers')}>Далее →</button>}</> : draft && <><button type="button" className="secondary-button icon-button" aria-label="Редактировать" title="Редактировать" disabled={busy} onClick={() => { setParams({ edit: '1', ...(tab === 'containers' ? { tab } : {}) }, { replace: true }); setMessage('') }}><ActionIcon name="edit" /></button><button className="primary-button" disabled={busy || !data.containers.length} onClick={() => save(true)}>{busy ? 'Подтверждаем…' : 'Подтвердить'}</button></>}
-    {!editing && (draft || data.order.status === 'ACCEPTED') && <button className="secondary-button" disabled={busy} onClick={() => setConfirmCancel(true)}>Отменить заявку</button>}<CloseLink />
+    {editing ? <><button className="secondary-button" disabled={busy} onClick={() => { apply(data); finishEditing(); setError('') }}>Отмена</button>{tab === 'containers' && <button className="secondary-button" disabled={busy} onClick={() => changeTab('main')}>← Назад</button>}<button className="primary-button" disabled={busy} onClick={() => save(false)}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>{tab === 'main' && <button className="primary-button" disabled={busy} onClick={() => changeTab('containers')}>Далее →</button>}</> : draft && <><button type="button" className="secondary-button icon-button" aria-label="Редактировать" title="Редактировать" disabled={busy} onClick={() => { setParams({ edit: '1', ...(tab === 'containers' ? { tab } : {}) }, { replace: true }); setMessage('') }}><ActionIcon name="edit" /></button><button className="primary-button" disabled={busy || !data.containers.length || needsDateChange} onClick={() => save(true)}>{busy ? 'Проводим…' : 'Провести'}</button></>}
+    <CloseLink />
   </div></div>
-    {error && <Notification kind="error">{error}</Notification>}{message && <Notification kind="success">{message}</Notification>}
-    {confirmCancel && (draft || data.order.status === 'ACCEPTED') && <div className="modal-backdrop"><div className="ownership-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-transfer-title"><h2 id="cancel-transfer-title">Отменить заявку №{data.order.number}?</h2><p>Заявка и её состав сохранятся со статусом «Отменено».</p><div className="ownership-delete-dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => setConfirmCancel(false)}>Закрыть</button><button className="primary-button" disabled={busy} onClick={cancel}>Отменить заявку</button></div></div></div>}
+    {error && <Notification kind="error" persistent={editing}>{error}</Notification>}{message && <Notification kind="success">{message}</Notification>}
+    {needsDateChange && !editing && <Notification kind="error" persistent>Перед проведением измените дату передачи. Последняя допустимая дата — {businessDateLabel(clock.date)}.</Notification>}
     <div className="form-workspace"><div className="ownership-tabs-toolbar"><OwnershipTabs tab={tab} change={changeTab} disabled={busy} />{editing && tab === 'containers' && selected.size > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => setSelected(new Set())}>Снять выбор КТК</button>}</div>
       {tab === 'main' && <><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Основная информация</h2></div><dl className="details-grid">
         <div><dt>Номер заявки</dt><dd>{data.order.number}</dd></div><div><dt>Статус</dt><dd><StatusBadge status={data.order.status} /></dd></div>
-        {data.order.executionError && <div><dt>Причина ожидания</dt><dd>{data.order.executionError}</dd></div>}
-        {data.order.exportQueued && <div><dt>Пакет TOS</dt><dd>{data.order.status === 'ACCEPTED' ? 'Ожидает смены собственника в остатках' : data.order.exportSentAt ? 'Принят Datareon ' + completedAt(data.order.exportSentAt) + ' UTC' : data.order.exportError?.replace(/\. Отправка будет повторена\.$/, '') || 'В очереди на отправку'}
+        {data.order.exportQueued && <div><dt>Пакет TOS</dt><dd>{data.order.exportSentAt ? 'Принят Datareon ' + completedAt(data.order.exportSentAt) + ' UTC' : data.order.exportError?.replace(/\. Отправка будет повторена\.$/, '') || 'В очереди на отправку'}
           {data.order.exportExhausted && <><span> Автоматические попытки исчерпаны. </span><button className="secondary-button" disabled={busy} onClick={resend}>Повторить отправку</button></>}
         </dd></div>}
-        <div><dt>Количество КТК</dt><dd>{editing ? selected.size : data.order.containerQuantity}</dd></div><div><dt>Подтверждено (UTC)</dt><dd>{completedAt(data.order.completionAt)}</dd></div>
-        <div><dt><label htmlFor="ownership-deferred">Дата будущая</label></dt><dd>{editing ? <UiInput id="ownership-deferred" type="checkbox" checked={isDeferred} disabled={busy} onChange={e => { setDeferred(e.target.checked); setEffectiveDate(e.target.checked ? tomorrow : clock.date); clearSelection() }} /> : data.order.isDeferred ? 'Да' : 'Нет'}</dd></div>
-        <div><dt><label htmlFor="ownership-effective-date">Дата передачи</label></dt><dd>{editing ? <UiInput id="ownership-effective-date" type="date" required min={isDeferred ? tomorrow : undefined} max={isDeferred ? "9999-12-31" : clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEffectiveDate(e.target.value); clearSelection() }} /> : data.order.effectiveDate ? businessDateLabel(data.order.effectiveDate) : '—'}</dd></div>
+        <div><dt>Количество КТК</dt><dd>{editing ? selected.size : data.order.containerQuantity}</dd></div><div><dt>Проведено (UTC)</dt><dd>{data.order.status === 'DONE' ? completedAt(data.order.completionAt) : '—'}</dd></div>
+        <div><dt><label htmlFor="ownership-effective-date">Дата передачи</label></dt><dd>{editing ? <UiInput id="ownership-effective-date" type="date" required max={clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEffectiveDate(e.target.value); resetCandidates() }} /> : data.order.effectiveDate ? businessDateLabel(data.order.effectiveDate) : '—'}</dd></div>
         <div><dt>Прежний собственник</dt><dd>{data.order.sourceClientName || '—'}</dd></div>
-        <div><dt><label htmlFor="ownership-new-client">Новый собственник</label></dt><dd>{editing ? <UiSelect id="ownership-new-client" required disabled={busy} value={client} onChange={e => { setClient(e.target.value); clearSelection() }}>
+        <div><dt><label htmlFor="ownership-new-client">Новый собственник</label></dt><dd>{editing ? <UiSelect id="ownership-new-client" required disabled={busy} value={client} onChange={e => { setClient(e.target.value); setSelected(new Set()); resetCandidates() }}>
           {client === data.order.clientId && !clients.some(c => c.id === client) && <option value={client}>{data.order.clientName}</option>}
           {clients.filter(c => c.id !== data.order.sourceClientId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </UiSelect> : data.order.clientName}</dd></div><div className="ownership-service-field"><dt>Операция</dt><dd>Смена собственника КТК</dd></div>
@@ -244,9 +225,7 @@ export function OwnershipOrderViewPage() {
 function VisitPeriodCells({ period }: { period?: OwnershipVisitPeriod }) {
   if (!period) return <><td>—</td><td>—</td><td>—</td><td>—</td></>
   return <>
-    <td>{period.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}
-      {period.transferStatus === 'PLANNED' && <> <span className="ownership-status ownership-status-scheduled">Запланирована</span></>}
-    </td>
+    <td>{period.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}</td>
     <td><Link to={historyOrderPath(period)}>{period.orderNumber}</Link></td>
     <td><time dateTime={period.occurredAt}>{businessDateLabel(period.date)}</time></td>
     <td>{period.ownerName}</td>

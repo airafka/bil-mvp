@@ -3,6 +3,7 @@ package ru.billing.app.containerstock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -14,7 +15,9 @@ import ru.billing.app.containerstock.OwnershipOrderService.Create;
 import ru.billing.app.containerstock.OwnershipOrderService.Header;
 import ru.billing.app.containerstock.OwnershipOrderService.Link;
 import ru.billing.app.containerstock.OwnershipOrderService.ServiceType;
+import ru.billing.app.containerstock.OwnershipOrderService.Update;
 import ru.billing.app.error.ApiException;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -31,7 +34,8 @@ class OwnershipOrderServiceTest {
 
     private void withOrder(String status) {
         Header header = new Header(orderId, 12, nextOwner, "Б", "CHANGE_OWNER", null, status, null, 0,
-                date, previousOwner, "А", null, false, null, null, null, false, false);
+                date, previousOwner, "А", false, null, null, null, false);
+        when(jdbc.queryForObject("select billing_today()", LocalDate.class)).thenReturn(date);
         when(jdbc.query(contains("for update"), ArgumentMatchers.<RowMapper<UUID>>any(), eq(orderId)))
                 .thenReturn(List.of(orderId));
         when(jdbc.queryForObject(contains("from service_order_current"), ArgumentMatchers.<RowMapper<Header>>any(), eq(orderId)))
@@ -61,7 +65,7 @@ class OwnershipOrderServiceTest {
     @Test
     void emptyDraftNeedsAnExplicitSourceOwner() {
         assertThatExceptionOfType(ApiException.class)
-                .isThrownBy(() -> service.create(new Create(nextOwner, ServiceType.CHANGE_OWNER, null, List.of(), date, null, false, null)))
+                .isThrownBy(() -> service.create(new Create(nextOwner, ServiceType.CHANGE_OWNER, null, List.of(), date, null, null)))
                 .satisfies(error -> assertThat(error.getCode()).isEqualTo("SOURCE_CLIENT_REQUIRED"));
         verifyNoInteractions(jdbc);
     }
@@ -76,26 +80,45 @@ class OwnershipOrderServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DRAFT", "ACCEPTED"})
-    void cancellationUsesTheSameRetainedOrderForDraftAndAccepted(String status) {
-        withOrder(status);
+    @ValueSource(booleans = {true, false})
+    void legacyFlagCannotBypassTheTransferDateCheck(boolean legacyFlag) {
+        var json = """
+                {"newClientOwner":"%s","oldClientOwner":"%s","typeEquipment":"CONTAINER",
+                 "transferredAt":"%s","isDeferred":%s}
+                """.formatted(nextOwner, previousOwner, date.plusDays(1), legacyFlag);
+        var request = JsonMapper.builder().build().readValue(json, Create.class);
+        when(jdbc.queryForObject("select billing_today()", LocalDate.class)).thenReturn(date);
+        when(jdbc.queryForObject(contains("select exists(select 1 from client"), eq(Boolean.class),
+                any(UUID.class))).thenReturn(true);
 
-        service.cancel(orderId);
-
-        verify(jdbc).queryForObject("select cancel_ownership_order(?,?)", Object.class, orderId, "Заявка отменена");
+        assertFutureDateRejected(() -> service.create(request));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"DONE", "REJECTED"})
-    void completedOrAlreadyRejectedOrdersCannotBeCancelled(String status) {
-        withOrder(status);
+    @Test
+    void editedHeaderAndBothCandidateEndpointsRejectTomorrow() {
+        withOrder("DRAFT");
+        var tomorrow = date.plusDays(1);
+        assertFutureDateRejected(() -> service.update(orderId,
+                new Update(orderId, ServiceType.CHANGE_OWNER, null, tomorrow, nextOwner, null, null)));
+        assertFutureDateRejected(() -> service.available(orderId, nextOwner, tomorrow, "", 0, 10));
+        assertFutureDateRejected(() -> service.availableForCreate(nextOwner, previousOwner, tomorrow, "", 0, 10));
+    }
 
-        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.cancel(orderId))
-                .satisfies(error -> {
-                    assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(error.getCode()).isEqualTo("SERVICE_ORDER_CANNOT_CANCEL");
-                    if (status.equals("DONE")) assertThat(error.getSourceCode()).isEqualTo("ServiceOrder.CannotRejectCompletedOrder");
-                });
-        verify(jdbc, never()).queryForObject(contains("cancel_ownership_order"), eq(Object.class), eq(orderId), anyString());
+    @Test
+    void calendarRollbackInvalidatesTheSavedDateBeforeConfirmationOrSelection() {
+        withOrder("DRAFT");
+        when(jdbc.queryForObject("select billing_today()", LocalDate.class)).thenReturn(date.minusDays(1));
+
+        assertFutureDateRejected(() -> service.accept(orderId));
+        assertFutureDateRejected(() -> service.select(orderId, List.of()));
+        verify(jdbc, never()).queryForObject("select complete_ownership_order(?)", Object.class, orderId);
+    }
+
+    private void assertFutureDateRejected(ThrowingCallable operation) {
+        assertThatExceptionOfType(ApiException.class).isThrownBy(operation).satisfies(error -> {
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(error.getCode()).isEqualTo("OWNERSHIP_DATE_IN_FUTURE");
+            assertThat(error.getContextObject().get("field")).isEqualTo("transferredAt");
+        });
     }
 }

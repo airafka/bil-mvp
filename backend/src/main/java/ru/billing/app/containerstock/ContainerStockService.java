@@ -104,7 +104,6 @@ public class ContainerStockService {
         var rows=tasks.rowsForStockOperation(order,receiving);
         var containerIds = rows.stream().map(ContainerTaskRows.Row::container).toList();
         lockContainers(containerIds);
-        if (!receiving) requireNoPlannedOwnershipTransfers(containerIds, "");
         var conflicts = new StockViolations();
         for (var row : rows) {
             var old = state(row.container());
@@ -124,55 +123,6 @@ public class ContainerStockService {
         }
     }
 
-    public record BlockingOrder(long orderNumber, List<String> containerNumbers) {
-        String explanation() {
-            return "По КТК " + String.join(", ", containerNumbers)
-                    + " ожидает выполнения заявка на смену собственника №" + orderNumber + ".";
-        }
-    }
-
-    /** Call after locking all affected physical containers, including on direct saves and retries. */
-    private List<BlockingOrder> blockingOrders(Collection<UUID> containers, UUID ownOrder, boolean dueOnly) {
-        if (containers.isEmpty()) return List.of();
-        return jdbc.query("""
-                select s.number, array_agg(c.code::text order by c.code) as container_codes
-                from service_order_container sc
-                join service_order s on s.id = sc.service_order_id
-                join container c on c.id = sc.container_id
-                where s.status = 'ACCEPTED' and s.id is distinct from ?::uuid
-                  and sc.container_id = any(?::uuid[]) and (not ? or s.transferred_at <= billing_today())
-                group by s.id, s.number order by s.number
-                """, (rs, n) -> new BlockingOrder(rs.getLong("number"),
-                        List.of((String[]) rs.getArray("container_codes").getArray())),
-                ownOrder, containers.toArray(UUID[]::new), dueOnly);
-    }
-
-    private String explainTransfers(List<BlockingOrder> conflicts) {
-        return String.join(" ", conflicts.stream().map(BlockingOrder::explanation).toList());
-    }
-
-    void requireNoCompetingOwnershipTransfers(Collection<UUID> containers, UUID orderId, long orderNumber) {
-        var conflicts = blockingOrders(containers, orderId, false);
-        if (!conflicts.isEmpty()) {
-            throw ApiException.fromSourceCode(HttpStatus.CONFLICT, "OWNERSHIP_TRANSFER_PLANNED", explainTransfers(conflicts),
-                    "ServiceOrder.TransferConflictsWithScheduledOwnerChange",
-                    Map.of("orderNumber", orderNumber, "blockingOrders", conflicts));
-        }
-    }
-
-    void requireNoPlannedOwnershipTransfers(Collection<UUID> containers, String recoveryHint) {
-        var conflicts = blockingOrders(containers, null, false);
-        if (!conflicts.isEmpty()) {
-            String reason = explainTransfers(conflicts);
-            throw error("OWNERSHIP_TRANSFER_PLANNED", recoveryHint.isEmpty() ? reason : reason + " " + recoveryHint);
-        }
-    }
-
-    private void requireNoDueOwnershipTransfers(Collection<UUID> containers) {
-        var conflicts = blockingOrders(containers, null, true);
-        if (!conflicts.isEmpty()) throw error("OWNERSHIP_TRANSFER_PLANNED", explainTransfers(conflicts));
-    }
-
     public void verifyFinished(String resource,UUID order,UUID containerId){
         tasks.finished(order,containerId,resource.equals("receiving-orders"));
     }
@@ -188,8 +138,6 @@ public class ContainerStockService {
         var selectedIds = selected.stream().map(ContainerTaskRows.Row::container).toList();
         if (eventTime == null) lockContainers(selectedIds);
         else ContainerLocks.lockCurrentOwners(jdbc,selectedIds);
-        if (receiving) requireNoDueOwnershipTransfers(selectedIds);
-        else requireNoPlannedOwnershipTransfers(selectedIds, "");
         for(var row:selected) applyFinishedResult(order,receiving,row,eventTime);
         // Read the persisted results while the order is locked. Empty legacy documents can be completed manually.
         return allTasksFinished(order,receiving);
@@ -248,7 +196,6 @@ public class ContainerStockService {
         var rows=tasks.rows(order,receiving);
         var ids=rows.stream().map(ContainerTaskRows.Row::container).toList();
         lockContainers(ids);
-        requireNoDueOwnershipTransfers(ids);
         var reservations=jdbc.query("""
             select container_id,old_client_id from container_owner_history_view
             where order_id=? and order_type=? and operation_type=? and not cancellation and new_status=?
@@ -332,7 +279,7 @@ public class ContainerStockService {
             left join receiving_order r on h.order_type='RECEIVING_ORDER' and r.id=h.order_id
             left join shipping_order s on h.order_type='SHIPPING_ORDER' and s.id=h.order_id
             left join service_order_current so on h.order_type='SERVICE_ORDER' and so.id=h.order_id
-            where h.container_id=? and so.status is distinct from 'REJECTED' and (? or (h.occurred_at at time zone 'Europe/Moscow')::date<=billing_today()) and (? or ((h.order_type='SERVICE_ORDER' or h.new_status in ('ON_TERMINAL','DEPARTED'))
+            where h.container_id=? and (h.order_type<>'SERVICE_ORDER' or so.status='DONE') and (? or (h.occurred_at at time zone 'Europe/Moscow')::date<=billing_today()) and (? or ((h.order_type='SERVICE_ORDER' or h.new_status in ('ON_TERMINAL','DEPARTED'))
                 and (h.order_type in ('RECEIVING_ORDER','SHIPPING_ORDER') or so.status = 'DONE')))
             order by h.created_at desc,h.id desc
             """,(rs,n)->new History(rs.getObject("id",UUID.class),container,rs.getObject("timeline_old_client_id",UUID.class),rs.getString("old_name"),

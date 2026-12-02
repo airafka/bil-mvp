@@ -1,6 +1,6 @@
-# Restores the published fixture into a private tmpfs database and runs the future ownership check.
+# Restores the published fixture into a private tmpfs database and runs the ownership transfer checks.
 [CmdletBinding()]
-param([switch]$SkipBuild, [switch]$MinuteCadence, [string]$BackendImage)
+param([switch]$SkipBuild, [string]$BackendImage)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'docker-command.ps1')
@@ -55,16 +55,15 @@ try {
     Invoke-TestDocker cp $dump "${dbId}:/tmp/fixture.dump"
     Invoke-TestDocker exec $dbId pg_restore --no-owner --no-acl --single-transaction --exit-on-error -U billing -d $database /tmp/fixture.dump
 
-    $cadence = if ($MinuteCadence) { @('-e', 'OWNERSHIP_CHECK_CRON=0 * * * * *') } else { @() }
     $backendId = Invoke-TestDocker create --name $backend --label $label --network $network -p 127.0.0.1:8355:8080 `
-        -e DB_HOST=db -e DB_PORT=5432 -e DB_USER=billing -e DB_PASSWORD=billing -e DB_NAME=$database @cadence `
+        -e DB_HOST=db -e DB_PORT=5432 -e DB_USER=billing -e DB_PASSWORD=billing -e DB_NAME=$database `
         --health-cmd 'wget -q --spider http://localhost:8080/actuator/health' --health-interval 1s --health-start-period 90s $image
     Invoke-TestDocker start $backendId | Out-Null
     Wait-TestService $backendId
 
     $env:DOCKER_EXE = $docker
     $scenario = [Diagnostics.Stopwatch]::StartNew()
-    foreach ($script in @('future-ownership-source-check.cjs', 'ownership-visit-periods.cjs')) {
+    foreach ($script in @('ownership-transfer-check.cjs', 'ownership-visit-periods.cjs')) {
         & node (Join-Path $PSScriptRoot $script)
         if ($LASTEXITCODE -ne 0) { throw "$script failed (exit $LASTEXITCODE)." }
     }
