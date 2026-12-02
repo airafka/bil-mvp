@@ -27,7 +27,7 @@ export function RouteRegistryPage() {
     <div className="page-header"><h1>Рейсы</h1><Link className="primary-button" to="/routes/new"><ActionIcon name="plus" /> Создать</Link></div>
     {error && <Notification kind="error">{error}</Notification>}
     <TableReveal loading={!routes && !error}>
-      <div className="table-wrap"><table><thead><tr><th className="registry-index" scope="col">№</th><th>Номер рейса</th><th>Тип рейса</th><th>Дата и время</th><th>Вид транспорта</th><th>Заявок</th><th>Статус</th><th className="registry-actions" scope="col" aria-label="Действия" /></tr></thead><tbody>
+      <div className="table-wrap"><table><thead><tr><th className="registry-index" scope="col">№</th><th>Номер рейса</th><th>Тип рейса</th><th>Дата и время, МСК</th><th>Вид транспорта</th><th>Заявок</th><th>Статус</th><th className="registry-actions" scope="col" aria-label="Действия" /></tr></thead><tbody>
         {!routes && !error && <tr><td className="table-message" colSpan={8}>Загружаем рейсы…</td></tr>}
         {routes && routes.length === 0 && <tr><td className="table-message" colSpan={8}>Рейсов пока нет</td></tr>}
         {routes?.map((route, index) => <RecordRow to={`/routes/${route.id}`} key={route.id}><td className="registry-index">{index + 1}</td><td><Link className="order-code" to={`/routes/${route.id}`}>{route.code}</Link></td><td>{routeTypeLabel(route.routeType)}</td><td>{routeDateLabel(route.departureAt)}</td><td>{transportTypeLabel(route.transportType)}</td><td>{route.orderCount}</td><td><StatusBadge status={route.status} /></td><td className="registry-actions"><RowActions label={'Действия с рейсом ' + route.code} actions={[{ label: 'Открыть', to: '/routes/' + route.id }]} /></td></RecordRow>)}
@@ -88,7 +88,7 @@ export function RouteCreatePage() {
       <section className="form-section ui-form-section"><h2 className="form-section-heading">Основная информация</h2>
         <div className="form-fields-grid"><div className="form-fields-column">
           <label className="field horizontal-field"><span>Тип рейса <b>*</b></span><UiSelect value={routeType} onChange={e => { setSelected([]); setLoading(true); setRouteType(e.target.value as RouteType) }}><option value="SHIPPING">Вывоз</option><option value="RECEIVING">Поставка</option></UiSelect></label>
-          <label className="field horizontal-field"><span>Дата и время <b>*</b></span><UiInput type="datetime-local" required value={departureAt} onChange={e => setDepartureAt(e.target.value)} /></label>
+          <label className="field horizontal-field"><span>Дата и время, МСК <b>*</b></span><UiInput type="datetime-local" required value={departureAt} onChange={e => setDepartureAt(e.target.value)} /></label>
           <label className="field horizontal-field"><span>Площадка <b>*</b></span><UiSelect required value={areaId} onChange={e => { setSelected([]); setLoading(true); setAreaId(e.target.value); if (areas.find(a => a.id === e.target.value)?.code !== 'CONTAINER') { setTransportType('VEHICLE'); } }}><option value="" hidden disabled />{areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}</UiSelect></label>
         </div><div className="form-fields-column">
           <label className="field horizontal-field"><span>Транспорт <b>*</b></span><UiSelect value={transportType} onChange={e => { setSelected([]); setLoading(true); setCarrier(''); setDriverName(''); setVehicleNumber(''); setTransportType(e.target.value as TransportType) }}><option value="VEHICLE">Авто</option><option value="RAILWAY" disabled={areas.find(a => a.id === areaId)?.code !== 'CONTAINER'}>ЖД</option></UiSelect></label>
@@ -151,7 +151,7 @@ export function RouteViewPage() {
     setSaving(true)
     setError('')
     try {
-      const updated = await updateRoute(routeId, {departureAt:businessDateTimeToInstant(date),carrierId:route?.transportType==='VEHICLE'?carrier||null:null,driverId:route?.transportType==='VEHICLE'?driver||null:null,vehicleId:route?.transportType==='VEHICLE'?vehicle||null:null,comment,orderIds:selected})
+      const updated = await updateRoute(routeId, {departureAt:businessDateTimeToInstant(date, route?.departureAt),carrierId:route?.transportType==='VEHICLE'?carrier||null:null,driverId:route?.transportType==='VEHICLE'?driver||null:null,vehicleId:route?.transportType==='VEHICLE'?vehicle||null:null,comment,orderIds:selected})
       setDetails(updated)
       setSelected([])
       setEditing(false)
@@ -166,7 +166,7 @@ export function RouteViewPage() {
  <section className="form-section ui-form-section"><h2 className="form-section-heading">Основная информация</h2><div className="form-fields-grid"><div className="form-fields-column">
  <div className="field horizontal-field"><span>Тип рейса</span><span>{routeTypeLabel(route.routeType)}</span></div>
  <div className="field horizontal-field"><span>Площадка</span><span>{route.terminalAreaName}</span></div>
- <label className="field horizontal-field"><span>Дата и время <b>*</b></span><UiInput required type="datetime-local" disabled={saving} value={date} onChange={e=>setDate(e.target.value)} /></label>
+ <label className="field horizontal-field"><span>Дата и время, МСК <b>*</b></span><UiInput required type="datetime-local" disabled={saving} value={date} onChange={e=>setDate(e.target.value)} /></label>
  </div><div className="form-fields-column"><div className="field horizontal-field"><span>Вид транспорта</span><span>{transportTypeLabel(route.transportType)}</span></div><div className="field horizontal-field"><span>Статус</span><StatusBadge status={route.status}/></div></div></div></section>
  {route.transportType==='VEHICLE' && <RouteLogisticsFields carrierId={carrier} driverId={driver} vehicleId={vehicle} onCarrier={setCarrier} onDriver={setDriver} onVehicle={setVehicle} disabled={saving}>
  <section className="form-section ui-form-section ui-section-divider"><h2 className="form-section-heading">Дополнительно</h2><label className="field horizontal-field"><span>Комментарий</span><UiTextarea value={comment} maxLength={200} disabled={saving} onChange={e=>setComment(e.target.value)}/></label></section>

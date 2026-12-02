@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.sql.ResultSet;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -85,7 +86,7 @@ class OrderMetadataStoreTest {
     @Test
     void readsReceivingMetadataAndKeepsShippingMetadataEmpty() throws Exception {
         OrderDetails result = new ReceivingOrderStore(detailRows(arrival, "Отправитель")).findById(UUID.randomUUID());
-        assertThat(result.arrivalAt()).isEqualTo(arrival);
+        assertThat(result.arrivalAt()).isEqualTo(Instant.parse("2026-10-29T07:45:00Z"));
         assertThat(result.consignor()).isEqualTo("Отправитель");
         assertThat(result.departureAt()).isNull();
         assertThat(result.consignee()).isNull();
@@ -94,7 +95,7 @@ class OrderMetadataStoreTest {
     @Test
     void readsShippingMetadataAndKeepsReceivingMetadataEmpty() throws Exception {
         OrderDetails result = new ShippingOrderStore(detailRows(departure, "Получатель")).findById(UUID.randomUUID());
-        assertThat(result.departureAt()).isEqualTo(departure);
+        assertThat(result.departureAt()).isEqualTo(Instant.parse("2026-10-30T12:20:00Z"));
         assertThat(result.consignee()).isEqualTo("Получатель");
         assertThat(result.arrivalAt()).isNull();
         assertThat(result.consignor()).isNull();

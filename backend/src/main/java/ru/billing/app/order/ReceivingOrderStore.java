@@ -206,7 +206,7 @@ public class ReceivingOrderStore {
                 FillingType.ALL, header.status(),
                 OrderContainerDetails.merge(containers), waybills, List.of(), List.of(),
                 header.contractId(), header.contractName(), header.routeId(),
-                header.arrivalAt(), header.consignor(), null, null, header.defaultContainerOwnerId(), header.defaultContainerOwnerName(),
+                TransportPlanTime.toInstant(header.arrivalAt()), header.consignor(), null, null, header.defaultContainerOwnerId(), header.defaultContainerOwnerName(),
                 header.authorizedRepresentative(), header.phone(), header.email(), header.comment(), header.contractType(), header.createdAt(), header.transportWaybillNumber(), header.partyId(), null
         );
     }

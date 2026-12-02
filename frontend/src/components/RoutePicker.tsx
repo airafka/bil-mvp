@@ -60,7 +60,7 @@ export function RoutePicker({routes,routeType,transportType,terminalAreaId,selec
     {error&&<Notification kind="error">{error}</Notification>}
     <div className="route-picker-scroll"><table className="route-picker-table" aria-label="Выбор рейса">
       <colgroup><col className="route-picker-choice"/><col className="route-picker-code"/><col/><col className="route-picker-date"/><col/></colgroup>
-      <thead><tr><th aria-label="Выбрать"/><th>Рейс</th><th>Заявки</th><th>Дата и время</th><th>Комментарий</th></tr></thead>
+      <thead><tr><th aria-label="Выбрать"/><th>Рейс</th><th>Заявки</th><th>Дата и время, МСК</th><th>Комментарий</th></tr></thead>
       <tbody>{loading?<tr><td colSpan={5}>Загружаем рейсы…</td></tr>:rows.length?rows.map(route=><tr key={route.id}>
         <td><UiInput type="checkbox" aria-label={`Выбрать рейс ${route.code}`} checked={selectedId===route.id} disabled={disabled} onChange={()=>onSelect(selectedId===route.id?'':route.id)}/></td>
         <td><Link to={'/routes/'+route.id} target="_blank" rel="noreferrer">{route.code}</Link></td>
@@ -71,7 +71,7 @@ export function RoutePicker({routes,routeType,transportType,terminalAreaId,selec
     {creating&&<AppOverlay><div className="route-picker-backdrop" onDoubleClick={event=>event.stopPropagation()}><section role="dialog" aria-modal="true" aria-labelledby="route-picker-create-title" className="route-picker-dialog" onKeyDown={keys}>
       <div className="route-picker-dialog-heading route-dialog-heading"><h2 id="route-picker-create-title">Создать рейс</h2><div className="header-actions"><button type="button" className="secondary-button" disabled={saving||filling} onClick={()=>void fill()}>{filling?'Заполняем…':'Автозаполнить'}</button><button type="submit" form={createFormId} className="primary-button create-action-button" disabled={saving||filling}>{saving?'Создаём…':'Создать и выбрать'}</button><button type="button" className="close-button" title="Закрыть" aria-label="Закрыть создание рейса" disabled={saving||filling} onClick={close}>×</button></div></div>
       <form id={createFormId} onSubmit={save}>
-        <label className="field"><span>Дата и время <b>*</b></span><UiInput autoFocus required type="datetime-local" value={date} disabled={saving||filling} onChange={e=>setDate(e.target.value)}/></label>
+        <label className="field"><span>Дата и время, МСК <b>*</b></span><UiInput autoFocus required type="datetime-local" value={date} disabled={saving||filling} onChange={e=>setDate(e.target.value)}/></label>
         {transportType==='VEHICLE' && <RouteLogisticsFields carrierId={carrier} driverId={driver} vehicleId={vehicle} onCarrier={setCarrier} onDriver={setDriver} onVehicle={setVehicle} disabled={saving||filling} referenceInfo={<p>{routeTypeLabel(routeType)} · {transportTypeLabel(transportType)}</p>}>
         <label className="field"><span>Комментарий</span><UiTextarea value={comment} maxLength={200} disabled={saving||filling} onChange={e=>setComment(e.target.value)}/></label>
         </RouteLogisticsFields>}

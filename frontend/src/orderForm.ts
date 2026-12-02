@@ -1,3 +1,4 @@
+import { businessDateTimeToInstant } from './applicationClock'
 import type {
   ReferenceOption,
   ContainerType,
@@ -297,10 +298,10 @@ export function buildPayload(
     ...(kind === 'receiving' ? {
       defaultContainerOwnerId: state.defaultContainerOwnerId,
       ...(state.transportType === 'RAILWAY' && { defaultRailwayCarriageOwnerId: state.defaultRailwayCarriageOwnerId || state.clientId }),
-      ...(state.arrivalAt ? { arrivalAt: state.arrivalAt } : {}),
+      ...(state.arrivalAt ? { arrivalAt: businessDateTimeToInstant(state.arrivalAt) } : {}),
       ...(state.consignor.trim() ? { consignor: state.consignor.trim() } : {}),
     } : {
-      ...(state.departureAt ? { departureAt: state.departureAt } : {}),
+      ...(state.departureAt ? { departureAt: businessDateTimeToInstant(state.departureAt) } : {}),
       ...(state.consignee.trim() ? { consignee: state.consignee.trim() } : {}),
     }),
     ...(state.routeId ? { routeId: state.routeId } : {}),

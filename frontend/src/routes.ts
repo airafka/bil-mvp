@@ -1,4 +1,5 @@
 import type { TransportType } from './domain'
+import { moscowInstantLabel } from './applicationClock'
 
 export type RouteType = 'RECEIVING' | 'SHIPPING'
 export type RouteSummary = {
@@ -40,7 +41,7 @@ export type CreateRoutePayload = {
   orderIds: string[]
 }
 export const routeTypeLabel = (type: RouteType) => type === 'RECEIVING' ? 'Поставка' : 'Вывоз'
-export const routeDateLabel = (value: string) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
+export const routeDateLabel = (value: string) => moscowInstantLabel(value, 'minute')
 const date = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric' })
 const time = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit' })
 

@@ -1,4 +1,5 @@
 import { createDiagram } from './diagram.js';
+import { cellText, stamp } from './time.js';
 
 const $ = id => document.getElementById(id);
 const global$ = $;
@@ -24,7 +25,6 @@ const app = { tables: [], paused: false, connected: false, events: [], changed: 
 const panels = [];
 let active;
 let nextPanel = 1;
-const stamp = date => new Date(date).toLocaleTimeString('ru-RU', { timeZone: 'UTC', hour12: false, timeZoneName: 'short' });
 const count = value => Number(value).toLocaleString('ru-RU');
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -66,12 +66,15 @@ function renderTables() {
   $('table-count').textContent = app.tables.length;
 }
 
-function detail(row, name) {
+function detail(row, name, columns) {
   $('detail-title').textContent = name;
   const list = element('dl');
-  for (const [key, value] of Object.entries(row)) {
+  for (const column of columns) {
     const field = element('div', undefined, 'detail-field');
-    field.append(element('dt', key), element('dd', value === null ? 'NULL' : value)); list.append(field);
+    const value = row[column.name];
+    const display = element('dd', cellText(column, value));
+    if (value !== null) display.title = value;
+    field.append(element('dt', column.name), display); list.append(field);
   }
   $('detail-body').replaceChildren(list); $('detail').showModal();
 }
@@ -566,7 +569,7 @@ function createPanel(number) {
         if (highlight?.until > Date.now()) row.classList.add(highlight.kind);
         else state.highlights.delete(key);
         const action = element('td', undefined, 'action-cell');
-        const open = element('button', String(state.offset + index + 1), 'row-open'); open.title = 'Открыть все поля записи'; open.setAttribute('aria-label', 'Открыть запись'); open.onclick = () => detail(record, state.selected); action.append(open); row.append(action);
+        const open = element('button', String(state.offset + index + 1), 'row-open'); open.title = 'Открыть все поля записи'; open.setAttribute('aria-label', 'Открыть запись'); open.onclick = () => detail(record, state.selected, data.columns); action.append(open); row.append(action);
         for (const column of data.columns) {
           const value = record[column.name];
           const td = element('td', undefined, value === null ? 'null' : '');
@@ -577,14 +580,14 @@ function createPanel(number) {
           const target = relation?.target.replace(/^public\./, '');
           const sourceColumns = relation?.columns || [column.name];
           if (value !== null && relation && sourceColumns.every(name => record[name] != null) && app.tables.some(t => t.name === target)) {
-            const link = element('button', value, 'fk'); link.title = `Открыть ${target} в новой панели снизу: ${value}`;
+            const link = element('button', cellText(column, value), 'fk'); link.title = `Открыть ${target} в новой панели снизу: ${value}`;
             const filter = { conditions: sourceColumns.map((name, index) => ({
               column: relation.target_columns?.[index] || relation.target_column, value: record[name],
             })) };
             const openBelow = () => addPanel({ after: panel, table: target, filter });
             link.onclick = openBelow;
             td.append(link);
-          } else td.textContent = value === null ? 'NULL' : value === '' ? '""' : value;
+          } else td.textContent = value === '' ? '""' : cellText(column, value);
           td.title = (changed ? 'Изменённое поле: ' : '') + (value === null ? 'NULL' : value); row.append(td);
         }
         body.append(row);

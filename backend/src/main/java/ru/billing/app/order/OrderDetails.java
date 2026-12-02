@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 import java.util.UUID;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record OrderDetails(
         UUID id,
@@ -24,9 +24,9 @@ public record OrderDetails(
         UUID contractId,
         String contractName,
         UUID routeId,
-        LocalDateTime arrivalAt,
+        Instant arrivalAt,
         String consignor,
-        LocalDateTime departureAt,
+        Instant departureAt,
         @JsonProperty("consigneeName") String consignee,
         UUID defaultContainerOwnerId,
         String defaultContainerOwnerName,
@@ -39,10 +39,10 @@ public record OrderDetails(
     public String orderStatus() { return status; }
 
     @JsonProperty("planReceivingDateTime")
-    public LocalDateTime planReceivingDateTime() { return arrivalAt; }
+    public Instant planReceivingDateTime() { return arrivalAt; }
 
     @JsonProperty("plannedShippingDateTime")
-    public LocalDateTime plannedShippingDateTime() { return departureAt; }
+    public Instant plannedShippingDateTime() { return departureAt; }
 
     @JsonProperty("shipper")
     public EntityReference shipper() { return EntityReference.named(shipperId, consignor); }

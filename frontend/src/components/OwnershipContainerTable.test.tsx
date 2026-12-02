@@ -58,6 +58,14 @@ it('отображает сохранённый черновик без исто
   expect(render(draft, saved, toggleSelection(emptySelectionChanges(), saved, false))).not.toContain(badge)
 })
 
+it('берёт московский день фактического события из UTC и сохраняет календарную дату черновика', () => {
+  const period = { ...receipt, date: '2026-11-22', occurredAt: '2026-11-22T21:05:08.000001Z' }
+  const html = render(draft, { ...container, id: 'line', visitPeriods: [period] })
+  expect(html).toContain('23.11.2026')
+  expect(html).toContain(period.occurredAt)
+  expect(html).toContain('24.11.2026')
+})
+
 it('помечает только фактическую передачу с типом и идентификатором открытой выполненной заявки', () => {
   const done: OwnershipHeader = { ...draft, status: 'DONE' }
   const periods: OwnershipVisitPeriod[] = [

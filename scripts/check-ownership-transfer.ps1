@@ -63,7 +63,10 @@ try {
 
     $env:DOCKER_EXE = $docker
     $scenario = [Diagnostics.Stopwatch]::StartNew()
-    foreach ($script in @('ownership-transfer-check.cjs', 'ownership-visit-periods.cjs', 'ownership-alis-contract.cjs')) {
+    foreach ($script in @(
+        'ownership-transfer-check.cjs', 'ownership-visit-periods.cjs', 'ownership-alis-contract.cjs',
+        'transport-utc-contract.cjs', 'container-card-history-check.cjs'
+    )) {
         & node (Join-Path $PSScriptRoot $script)
         if ($LASTEXITCODE -ne 0) { throw "$script failed (exit $LASTEXITCODE)." }
     }

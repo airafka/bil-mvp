@@ -15,7 +15,7 @@ export function RouteInformation({ route, linkNumber = false, transportType, rou
         <div><dt>Номер рейса:</dt><dd>{route ? (linkNumber ? <Link to={'/routes/' + route.id}>{route.code}</Link> : route.code) : ''}</dd></div>
         <div><dt>Вид транспорта:</dt><dd>{route ? transportTypeLabel(route.transportType) : ''}</dd></div>
         <div><dt>Тип рейса:</dt><dd>{route ? routeTypeLabel(route.routeType) : ''}</dd></div>
-        <div><dt>{displayTransport === 'RAILWAY' ? (displayType === 'RECEIVING' ? 'Дата и время поставки:' : 'Дата и время вывоза:') : 'Дата и время:'}</dt><dd>{route && <>{routeIntervalLabel(route.departureAt)} <span className="route-timezone">UTC+3</span></>}</dd></div>
+        <div><dt>{displayTransport === 'RAILWAY' ? (displayType === 'RECEIVING' ? 'Дата и время поставки:' : 'Дата и время вывоза:') : 'Дата и время:'}</dt><dd>{route && <>{routeIntervalLabel(route.departureAt)} <span className="route-timezone">МСК</span></>}</dd></div>
         <div><dt>Площадка:</dt><dd>{route?.terminalAreaName ?? ''}</dd></div>
         <div><dt>Статус:</dt><dd>{route && <StatusBadge status={route.status} />}</dd></div>
       </dl>

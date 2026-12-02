@@ -16,7 +16,7 @@ it('keeps vehicle fields empty when no route is selected', () => {
   const html = renderToStaticMarkup(<RouteInformation transportType="VEHICLE" routeType="RECEIVING" />)
   expect(html.match(/<dd><\/dd>/g)).toHaveLength(15)
   expect(html).toContain('Логистика')
-  expect(html).not.toContain('UTC+3')
+  expect(html).not.toContain('МСК')
   expect(html).not.toContain('Черновик')
 })
 it('keeps railway direction labels without vehicle fields', () => {

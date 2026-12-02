@@ -51,12 +51,25 @@ async function main() {
     assert.equal(page.options.orderNumber.length, 3, 'Filter options include all pages');
 
     const entry = result.history.items.find(row => row.orderId === transfer);
+    assert.match(entry.createdAt, /Z$/);
+    assert.match(entry.occurredAt, /Z$/);
     const recorded = new Date(entry.createdAt).toISOString().slice(0, 10);
     const filters = { orderNumber: entry.orderNumber, orderType: 'SERVICE_ORDER', oldClientId: test.a,
         newClientId: test.b, createdFrom: recorded, createdTo: recorded };
     const filtered = await card(container, filters);
     assert.deepEqual(rows(filtered), [transfer]);
     assert.deepEqual(filtered.options.newClientId.map(option => option.value), [test.b]);
+    const byDay = (date, zone) => card(container, { orderNumber: entry.orderNumber, createdFrom: date, createdTo: date, createdDateZone: zone });
+    const dateIn = zone => new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(new Date(entry.createdAt));
+    assert.deepEqual(rows(await byDay(dateIn('Europe/Moscow'), 'Europe/Moscow')), [transfer]);
+    // Exercise a day boundary independently of the time the test creates its audit record.
+    const boundaryZone = new Date(entry.createdAt).getUTCHours() < 12 ? 'Etc/GMT+12' : 'Pacific/Kiritimati';
+    const localDay = dateIn(boundaryZone);
+    assert.notEqual(localDay, recorded);
+    assert.deepEqual(rows(await byDay(localDay, boundaryZone)), [transfer]);
+    assert.deepEqual(rows(await byDay(recorded, boundaryZone)), []);
     assert.deepEqual(rows(await card(container, { ...filters, newClientId: test.c })), []);
     assert.deepEqual(rows(await card(container, { createdTo: '2000-01-01' })), []);
     await api('/containers/' + container + '/card?createdFrom=2026-09-17&createdTo=2026-09-15', 'GET', undefined, 400);

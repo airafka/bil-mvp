@@ -1,3 +1,5 @@
+import { moscowInstantLabel } from './applicationClock'
+
 export type StoragePeriod = {
   id: string; containerId: string; containerName: string;
   arrivalAt: string; ownerName?: string; departureAt?: string; status: string; storageDays: number; storageDaysInPeriod?: number;
@@ -11,9 +13,7 @@ export type StorageVisit = {
   receivingOrderId: string; receivingOrderNumber: number; shippingOrderId?: string; shippingOrderNumber?: number;
   storageDays: number; storageDaysInPeriod?: number; periods: StoragePeriod[];
 }
-export const storageDate = (value?: string) => value ? new Date(value).toLocaleString('ru-RU', {
-  timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-}) : '—'
+export const storageDate = (value?: string) => moscowInstantLabel(value ?? null, 'minute')
 export const storageClientOwner = (client?: string, owner?: string) => !client && !owner ? '' : (client || '—') + ' / ' + (owner || '—')
 export const storageTransport = (value?: string) => ({ VEHICLE: 'Авто', RAILWAY: 'ЖД' }[value ?? ''] ?? '')
 export const storageBoundaryLabel = (value?: string) => ({ RECEIVING_ORDER: 'Поставка', SHIPPING_ORDER: 'Вывоз', SERVICE_ORDER: 'Смена собственника' }[value ?? ''] ?? '')

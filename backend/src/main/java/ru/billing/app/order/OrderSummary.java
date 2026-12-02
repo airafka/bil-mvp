@@ -5,7 +5,7 @@ import ru.billing.app.reference.EntityReference;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.UUID;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record OrderSummary(
         UUID id,
@@ -18,8 +18,8 @@ public record OrderSummary(
         String status,
         UUID contractId,
         String contractName,
-        LocalDateTime planReceivingDateTime,
-        LocalDateTime plannedShippingDateTime,
+        Instant planReceivingDateTime,
+        Instant plannedShippingDateTime,
         UUID routeId,
         Integer routeNumber,
         String comment
@@ -31,7 +31,7 @@ public record OrderSummary(
     public String orderStatus() { return status; }
 
     @JsonProperty("plannedAt")
-    public LocalDateTime plannedAt() { return planReceivingDateTime != null ? planReceivingDateTime : plannedShippingDateTime; }
+    public Instant plannedAt() { return planReceivingDateTime != null ? planReceivingDateTime : plannedShippingDateTime; }
 
     @JsonProperty("client")
     public EntityReference client() { return EntityReference.named(clientId, clientName); }

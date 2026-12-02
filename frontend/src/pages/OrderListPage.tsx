@@ -9,8 +9,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { getOrders } from '../api'
 import type { OrderConfig, PagedResponse, OrderSummary } from '../domain'
 import { transportTypeLabel } from '../domain'
-
-const orderDateFormatter = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+import { moscowInstantLabel } from '../applicationClock'
 
 type NavigationState = { createdCode?: number }
 
@@ -75,7 +74,7 @@ export function OrderListPage({ config }: { config: OrderConfig }) {
                 <th className="registry-index" scope="col">№</th>
                 <th>Номер заявки</th>
                 <th>Клиент</th>
-                <th>Дата и время</th>
+                <th>Дата и время, МСК</th>
                 <th>Площадка</th>
                 <th>Вид транспорта</th>
                 <th>Рейс</th>
@@ -105,7 +104,7 @@ export function OrderListPage({ config }: { config: OrderConfig }) {
                     </Link>
                   </td>
                   <td>{order.clientName}</td>
-                  <td className="transport-order-date">{order.plannedAt ? orderDateFormatter.format(new Date(order.plannedAt)) : '—'}</td>
+                  <td className="transport-order-date">{moscowInstantLabel(order.plannedAt, 'minute')}</td>
                   <td>{order.terminalArea?.name ?? '—'}</td>
                   <td>{transportTypeLabel(order.transportType)}</td>
                   <td>{order.routeId && order.routeNumber != null ? <Link to={'/routes/' + order.routeId}>{order.routeNumber}</Link> : '—'}</td>

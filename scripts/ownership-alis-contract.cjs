@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { init, clock } = require('./owner-register-check.cjs');
 
 const base = 'http://127.0.0.1:8355/service-order';
+const utcTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 async function request(method, path, body, expected = 200) {
     const response = await fetch(base + path, {
         method,
@@ -27,10 +28,15 @@ async function main() {
     const draft = await request('POST', '/', body);
     const path = '/' + draft.id, equipment = path + '/container';
     assert.equal(draft.status, 'DRAFT');
+    assert.match(draft.createdAt, utcTimestamp);
+    assert.equal(draft.completionAt ?? null, null);
+    assert.equal(draft.transferredAt, today);
     assert.equal(draft.quantity, 0);
     assert.equal(draft.oldClientOwner.id, a);
     assert.equal(draft.newClientOwner.id, b);
-    assert.equal((await page('/page', 0, 25, { id: draft.id })).content[0].id, draft.id);
+    const [listedDraft] = (await page('/page', 0, 25, { id: draft.id })).content;
+    assert.equal(listedDraft.id, draft.id);
+    assert.equal(listedDraft.createdAt, draft.createdAt);
     assert.deepEqual((await page('/page', 0, 25, { id: draft.id, status: ['DONE'] })).content, []);
     assert.equal((await page('/page', 0, 25, { status: { type: 'IN', content: ['DRAFT'] },
         number: { content: draft.number } })).totalElements, 1);
@@ -46,6 +52,7 @@ async function main() {
     const left = await candidate(first.ktk), right = await candidate(second.ktk);
     assert.ok(!left.id && left.container.code && left.containerOwnerId);
     assert.equal(left.visitPeriods[0].orderId, first.receiving);
+    assert.match(left.visitPeriods[0].occurredAt, utcTimestamp);
     assert.deepEqual(await request('POST', equipment + '/edit/meta/container', { filter: { containerFilter: { id: first.ktk } } }),
         [{ ids: [left.containerOwnerId], code: left.container.code }]);
     assert.deepEqual((await request('PUT', equipment, [{ containerOwnerId: left.containerOwnerId }]))
@@ -71,6 +78,12 @@ async function main() {
     assert.equal((await request('GET', path)).comment, update.comment);
     const done = await request('POST', path + '/accept');
     assert.equal(done.status, 'DONE');
+    assert.match(done.completionAt, utcTimestamp);
+    assert.equal(done.transferredAt, today);
+    const [listedDone] = (await page('/page', 0, 25, { id: done.id })).content;
+    assert.equal(listedDone.completionAt, done.completionAt);
+    assert.deepEqual(await request('POST', '/meta/completionAt', { filter: { id: done.id } }),
+        [{ ids: [done.id], code: new Date(done.completionAt).toISOString() }]);
     await request('PUT', equipment, [], 403);
     await request('PUT', path, update, 403);
     await request('POST', equipment + '/edit/page', { pageInfo: { page: 0, size: 25 } }, 403);
@@ -78,7 +91,11 @@ async function main() {
     assert.equal(completed.client.id, a);
     assert.deepEqual(completed.visitPeriods.map(p => [p.orderType, p.orderId]),
         [['RECEIVING_ORDER', second.receiving], ['SERVICE_ORDER', draft.id]]);
-    assert.ok(completed.visitPeriods.every(p => p.date === today && p.occurredAt && p.orderNumber && p.ownerName));
+    for (const period of completed.visitPeriods) {
+        assert.equal(period.date, today);
+        assert.match(period.occurredAt, utcTimestamp);
+        assert.ok(period.orderNumber && period.ownerName);
+    }
     const empty = await request('POST', '/', body);
     assert.equal((await request('DELETE', '/' + empty.id)).id, empty.id);
     await request('GET', '/' + empty.id, undefined, 404);

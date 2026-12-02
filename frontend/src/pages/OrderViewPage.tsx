@@ -8,7 +8,7 @@ import { OrderContainerTable } from '../components/OrderContainerTable'
 import { ActionIcon } from '../components/ActionIcon'
 import { RouteInformation } from '../components/RouteInformation'
 import { WaybillCompositionTable } from '../components/WaybillCompositionTable'
-import { useApplicationClock } from '../applicationClock'
+import { businessDateTimeToInstant, instantToBusinessDateTime, moscowInstantLabel, useApplicationClock } from '../applicationClock'
 import { StatusBadge } from '../components/StatusBadge'
 import { OrderStatusAction } from '../components/OrderStatusAction'
 import { ShipmentPlanOwner } from '../components/ShipmentPlanOwner'
@@ -144,13 +144,14 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
   }
   const statusAction = order && <OrderStatusAction key={order.id} apiPath={config.apiPath} id={order.id}
     status={order.status} onChanged={statusChanged} completionAction={packetAction} />
+  const plannedAt = config.kind === 'receiving' ? order?.arrivalAt : order?.departureAt
   function startEditing() {
     setContainerAdditions([])
     if(canAddContainers){setAdditionReferencesLoading(true);Promise.all([getReferenceOptions('containers'),getReferenceOptions('etsng-codes')])
       .then(([containers,cargo])=>{setContainerOptions(containers);setCargoOptions(cargo)})
       .catch(e=>setSaveError(e instanceof Error?e.message:'Не удалось загрузить справочники'))
       .finally(()=>setAdditionReferencesLoading(false))}
-    setPlannedAtDraft((config.kind === 'receiving' ? order?.arrivalAt : order?.departureAt)?.slice(0,16) || '')
+    setPlannedAtDraft(plannedAt ? instantToBusinessDateTime(plannedAt) : '')
     setConsignorDraft(order?.shipper?.name || order?.consignor || '')
     setConsigneeDraft(order?.consignee?.name || '')
     setDefaultOwnerDraft(order?.defaultContainerOwnerId || '')
@@ -203,7 +204,10 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
         const updated = await updateOrderContainerAttributes(config.apiPath, order.id, containerDraft.map(row => ({
           containerId: row.containerId, ownerClientId: row.ownerClientId || null, sealNumbers: isRailwayReceiving ? null : row.sealNumbers?.trim() || null,
           sealTypeId: isRailwayReceiving ? null : row.sealTypeId || null, hazardClassId: isRailwayReceiving ? null : row.hazardClassId || null,
-        })), canEditDefaultOwner ? defaultOwnerDraft : undefined, additions, canEditMetadata ? { plannedAt: plannedAtDraft || null, consignor: consignorDraft.trim() || null, consignee: consigneeDraft.trim() || null } : undefined)
+        })), canEditDefaultOwner ? defaultOwnerDraft : undefined, additions, canEditMetadata ? {
+          plannedAt: plannedAtDraft ? businessDateTimeToInstant(plannedAtDraft, plannedAt) : null,
+          consignor: consignorDraft.trim() || null, consignee: consigneeDraft.trim() || null,
+        } : undefined)
         setOrder(updated)
         setContainerAdditions([])
       }
@@ -249,7 +253,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
               <div><dt>Номер заявки</dt><dd>{order.code}</dd></div>
               {<div><dt>Вид договора</dt><dd>{order.contractType || 'Не указан'}</dd></div>}
 
-              <div><dt>Дата создания</dt><dd>{order.createdAt ? new Date(order.createdAt).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }) : 'Не указана'}</dd></div>
+              <div><dt>Дата создания</dt><dd>{order.createdAt ? moscowInstantLabel(order.createdAt, 'date') : 'Не указана'}</dd></div>
               <div><dt>Статус</dt><dd><StatusBadge status={order.status} /></dd></div>
 
               <div><dt>Клиент</dt><dd>{order.clientName}</dd></div>
@@ -264,10 +268,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
 
 
               <div><dt>Транспорт</dt><dd>{transportTypeLabel(order.transportType)}</dd></div>
-              <div><dt>{config.kind === 'receiving' ? 'Дата и время поступления' : 'Дата и время вывоза'}</dt><dd>{editing && canEditMetadata ? <UiInput type="datetime-local" step={60} aria-label={config.kind === 'receiving' ? 'Дата и время поступления' : 'Дата и время вывоза'} value={plannedAtDraft} disabled={saving} onChange={e => setPlannedAtDraft(e.target.value)} /> : (() => {
-                const value = config.kind === 'receiving' ? order.arrivalAt : order.departureAt
-                return value ? new Date(value).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Не указаны'
-              })()}</dd></div>
+              <div><dt>{config.kind === 'receiving' ? 'Дата и время поступления' : 'Дата и время вывоза'}, МСК</dt><dd>{editing && canEditMetadata ? <UiInput type="datetime-local" step={60} aria-label={config.kind === 'receiving' ? 'Дата и время поступления' : 'Дата и время вывоза'} value={plannedAtDraft} disabled={saving} onChange={e => setPlannedAtDraft(e.target.value)} /> : plannedAt ? moscowInstantLabel(plannedAt, 'minute') : 'Не указаны'}</dd></div>
               <div><dt>Номер транспортной накладной</dt><dd>{order.transportWaybillNumber || 'Не указан'}</dd></div>
               {config.kind === 'receiving' && <div><dt>Собственник КТК по умолчанию</dt><dd>{editing && canEditDefaultOwner ? <><UiSelect aria-label="Собственник КТК по умолчанию" value={defaultOwnerDraft} disabled={saving || !ownerClients.length} onChange={event => { const value=event.target.value; setDefaultOwnerDraft(value); setContainerAdditions(current=>current.map(row=>({...row,container:{...row.container,ownerClientId:value,ownerClientName:ownerClients.find(client=>client.id===value)?.name}}))); setContainerDraft(current => current.map(row => ({ ...row, ownerClientId:value, ownerClientName:ownerClients.find(client => client.id===value)?.name }))) }}>{ownerClients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}</UiSelect><small>Смена значения обновит собственников всех КТК заявки.</small></> : order.defaultContainerOwnerName || 'Не указан'}</dd></div>}
               {config.kind === 'shipping' && <div className="details-wide"><dt>Наличие данных</dt><dd>{fillingTypeLabel(order.fillingType)}</dd></div>}

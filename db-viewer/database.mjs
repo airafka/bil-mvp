@@ -15,6 +15,20 @@ export const connection = {
   statement_timeout: 5000,
 };
 export const quote = name => '"' + name.replaceAll('"', '""') + '"';
+const localPlanColumns = new Set(['receiving_order.plan_receiving_date_time', 'shipping_order.planned_shipping_date_time']);
+// The two transport plans are stored as Moscow wall time. Other zone-less timestamps are UTC.
+function timestampInstant(table, column) {
+  if (!column.type.startsWith('timestamp')) return null;
+  const field = 't.' + quote(column.name);
+  if (column.type.endsWith('with time zone')) return field;
+  const zone = localPlanColumns.has(table + '.' + column.name) ? 'Europe/Moscow' : 'UTC';
+  return `(${field} AT TIME ZONE '${zone}')`;
+}
+function wireText(table, column) {
+  const field = 't.' + quote(column.name);
+  const instant = timestampInstant(table, column);
+  return instant ? `CASE WHEN isfinite(${field}) THEN to_char(${instant} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') ELSE ${field}::text END` : field + '::text';
+}
 export class InputError extends Error {}
 export const pool = new pg.Pool({ ...connection, max: 4, options: '-c default_transaction_read_only=on -c TimeZone=UTC' });
 pool.on('error', () => console.error('Database pool connection lost'));
@@ -132,20 +146,31 @@ export async function tablePage(params) {
     const filters = [];
     if (search) {
       values.push('%' + search.replace(/[\\%_]/g, '\\$&') + '%');
-      filters.push(`to_jsonb(t)::text ILIKE $${values.length}`);
+      const matches = [`to_jsonb(t)::text ILIKE $${values.length}`];
+      if (/\d{2}[-:T]\d{2}/.test(search)) {
+        for (const column of columns) {
+          const instant = timestampInstant(name, column);
+          if (instant) {
+            matches.push(`to_char(${instant} AT TIME ZONE 'Europe/Moscow', 'YYYY-MM-DD HH24:MI:SS.US') ILIKE $${values.length}`);
+          }
+        }
+      }
+      filters.push('(' + matches.join(' OR ') + ')');
     }
     for (const [index, filterColumn] of filterColumns.entries()) {
       const filterValue = filterValues[index];
       if (filterValue.length > 200) throw new InputError('Слишком длинное значение');
       values.push(filterValue);
-      filters.push(`t.${quote(filterColumn)}::text = $${values.length}`);
+      const column = columns.find(c => c.name === filterColumn);
+      const rawMatch = `t.${quote(filterColumn)}::text = $${values.length}`;
+      filters.push(column.type.startsWith('timestamp') ? `(${rawMatch} OR ${wireText(name, column)} = $${values.length})` : rawMatch);
     }
     const where = filters.length ? ' WHERE ' + filters.join(' AND ') : '';
     const total = (await client.query(`SELECT count(*)::text AS count FROM public.${quote(name)} t${where}`, values)).rows[0].count;
     const pk = columns.filter(c => c.primary).map(c => `t.${quote(c.name)}`).join(', ');
     const order = sort ? `t.${quote(sort)} ${params.get('direction') === 'asc' ? 'ASC' : 'DESC'} NULLS LAST` : 't.xmin::text::bigint DESC';
     // Text conversion avoids precision loss for BIGINT, numeric, timestamps and JSON numbers.
-    const projection = columns.map(c => `t.${quote(c.name)}::text AS ${quote(c.name)}`).join(', ');
+    const projection = columns.map(c => `${wireText(name, c)} AS ${quote(c.name)}`).join(', ');
     const rows = (await client.query(`SELECT ${projection} FROM public.${quote(name)} t${where}
       ORDER BY ${order}, ${pk || 't.ctid'} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, limit, offset])).rows;
     return { name, columns: columns.map(column => ({ ...column, note: attributeNote(name, column, relations) })),

@@ -13,13 +13,12 @@ import {
   acceptOwnershipOrder, createOwnershipOrder, deleteOwnershipOrder, emptySelectionChanges, getOwnershipContainers,
   getOwnershipOrder, getOwnershipOrders, saveOwnershipSelection, toggleSelection, updateOwnershipOrder,
 } from '../ownershipApi'
-import { businessDateLabel, useApplicationClock } from '../applicationClock'
+import { businessDateLabel, moscowInstantLabel, useApplicationClock } from '../applicationClock'
 import type { OwnershipContainer, OwnershipPage, OwnershipHeader } from '../containerStock'
 import type { ReferenceOption } from '../domain'
 import '../ownership-order.css'
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
-const completedAt = (value: string | null) => value ? new Date(value).toLocaleString('ru-RU', { timeZone: 'UTC' }) : '—'
 function CloseLink() {
   return <Link className="close-button" to="/service-orders" aria-label="Закрыть" title="Закрыть"><ActionIcon name="close" /></Link>
 }
@@ -50,9 +49,9 @@ export function OwnershipOrderRegistryPage() {
     <div className="page-header"><h1>Смена собственника КТК</h1><div className="header-actions"><Link className="secondary-button" to="/container-owners">К остаткам</Link><Link className="primary-button create-action-button" to="/service-orders/new"><ActionIcon name="plus" /> Создать</Link></div></div>
     {error && <Notification kind="error">{error}</Notification>}{message && <Notification kind="success">{message}</Notification>}
     <TableReveal loading={!data && !error}>
-      <div className="table-wrap"><table className="ownership-registry-table"><thead><tr><th className="registry-index">№</th><th>Номер заявки</th><th>Новый собственник</th><th>Количество КТК</th><th>Статус</th><th>Дата передачи</th><th>Проведено (UTC)</th><th>Комментарий</th><th className="registry-actions" aria-label="Действия" /></tr></thead><tbody>
+      <div className="table-wrap"><table className="ownership-registry-table"><thead><tr><th className="registry-index">№</th><th>Номер заявки</th><th>Новый собственник</th><th>Количество КТК</th><th>Статус</th><th>Дата передачи</th><th>Проведено (МСК)</th><th>Комментарий</th><th className="registry-actions" aria-label="Действия" /></tr></thead><tbody>
         {!data && !error && <tr><td colSpan={9}>Загружаем заявки…</td></tr>}{data?.content.length === 0 && <tr><td colSpan={9}>Заявок пока нет</td></tr>}
-        {data?.content.map((row, index) => <RecordRow to={'/service-orders/' + row.id} key={row.id}><td className="registry-index">{data.number * data.size + index + 1}</td><td><Link className="order-code" to={'/service-orders/' + row.id}>{row.number}</Link></td><td>{row.newClientOwner.name}</td><td>{row.quantity}</td><td><StatusBadge status={row.status} /></td><td>{row.transferredAt ? businessDateLabel(row.transferredAt) : '—'}</td><td>{row.status === 'DONE' ? completedAt(row.completionAt) : '—'}</td><td>{row.comment || '—'}</td><td className="registry-actions"><RowActions label={'Действия с заявкой ' + row.number} disabled={busy} actions={[{ label: 'Открыть', to: '/service-orders/' + row.id }, ...(row.status === 'DRAFT' ? [{ label: 'Изменить', to: '/service-orders/' + row.id + '?edit=1' }, { label: 'Удалить', onClick: () => setDeleting(row) }] : [])]} /></td></RecordRow>)}
+        {data?.content.map((row, index) => <RecordRow to={'/service-orders/' + row.id} key={row.id}><td className="registry-index">{data.number * data.size + index + 1}</td><td><Link className="order-code" to={'/service-orders/' + row.id}>{row.number}</Link></td><td>{row.newClientOwner.name}</td><td>{row.quantity}</td><td><StatusBadge status={row.status} /></td><td>{row.transferredAt ? businessDateLabel(row.transferredAt) : '—'}</td><td>{row.status === 'DONE' ? moscowInstantLabel(row.completionAt) : '—'}</td><td>{row.comment || '—'}</td><td className="registry-actions"><RowActions label={'Действия с заявкой ' + row.number} disabled={busy} actions={[{ label: 'Открыть', to: '/service-orders/' + row.id }, ...(row.status === 'DRAFT' ? [{ label: 'Изменить', to: '/service-orders/' + row.id + '?edit=1' }, { label: 'Удалить', onClick: () => setDeleting(row) }] : [])]} /></td></RecordRow>)}
       </tbody></table></div>{data && <Pagination data={data} change={value => { setPage(value); setData(null) }} />}
     </TableReveal>
     {deleting && <div className="modal-backdrop"><div className="ownership-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ownership-delete-title"><h2 id="ownership-delete-title">Удалить заявку {deleting.number}?</h2><p>Черновик будет удалён, выбранные КТК освободятся для других заявок.</p><div className="ownership-delete-dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(null)}>Отмена</button><button className="primary-button" disabled={busy} onClick={remove}>{busy ? 'Удаляем…' : 'Удалить'}</button></div></div></div>}
@@ -246,10 +245,10 @@ function OwnershipOrderCard({ id }: { id: string }) {
     </div>
       {tab === 'main' && <><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Основная информация</h2></div><dl className="details-grid">
         <div><dt>Номер заявки</dt><dd>{order.number}</dd></div><div><dt>Статус</dt><dd><StatusBadge status={order.status} /></dd></div>
-        {order.exportQueued && <div><dt>Пакет TOS</dt><dd>{order.exportSentAt ? 'Принят Datareon ' + completedAt(order.exportSentAt) + ' UTC' : order.exportError?.replace(/\. Отправка будет повторена\.$/, '') || 'В очереди на отправку'}
+        {order.exportQueued && <div><dt>Пакет TOS</dt><dd>{order.exportSentAt ? 'Принят Datareon ' + moscowInstantLabel(order.exportSentAt) + ' МСК' : order.exportError?.replace(/\. Отправка будет повторена\.$/, '') || 'В очереди на отправку'}
           {order.exportExhausted && <><span> Автоматические попытки исчерпаны. </span><button className="secondary-button" disabled={busy} onClick={resend}>Повторить отправку</button></>}
         </dd></div>}
-        <div><dt>Количество КТК</dt><dd>{editing ? selectionCount : order.quantity}</dd></div><div><dt>Проведено (UTC)</dt><dd>{order.status === 'DONE' ? completedAt(order.completionAt) : '—'}</dd></div>
+        <div><dt>Количество КТК</dt><dd>{editing ? selectionCount : order.quantity}</dd></div><div><dt>Проведено (МСК)</dt><dd>{order.status === 'DONE' ? moscowInstantLabel(order.completionAt) : '—'}</dd></div>
         <div><dt><label htmlFor="ownership-effective-date">Дата передачи</label></dt><dd>{editing ? <UiInput id="ownership-effective-date" type="date" required max={clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEffectiveDate(e.target.value); setError('') }} /> : order.transferredAt ? businessDateLabel(order.transferredAt) : '—'}</dd></div>
         <div><dt>Прежний собственник</dt><dd>{order.oldClientOwner?.name || '—'}</dd></div>
         <div><dt><label htmlFor="ownership-new-client">Новый собственник</label></dt><dd>{editing ? <UiSelect id="ownership-new-client" required disabled={busy} value={client} onChange={e => { setClient(e.target.value); setError('') }}>

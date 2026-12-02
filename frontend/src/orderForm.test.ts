@@ -67,7 +67,7 @@ describe('order dates and cargo parties', () => {
 
   it('sends receiving fields without shifting the local time or leaking shipping fields', () => {
     const payload = buildPayload({ ...validMainState(), ...metadata }, 'receiving')
-    expect(payload).toMatchObject({ arrivalAt: '2026-10-29T10:45', consignor: 'ООО Отправитель' })
+    expect(payload).toMatchObject({ arrivalAt: '2026-10-29T07:45:00.000Z', consignor: 'ООО Отправитель' })
     expect(payload).not.toHaveProperty('departureAt')
     expect(payload).not.toHaveProperty('consignee')
   })
@@ -75,7 +75,7 @@ describe('order dates and cargo parties', () => {
   it('sends shipping fields for railway as well as vehicle orders', () => {
     for (const transport of ['VEHICLE', 'RAILWAY'] as const) {
       const payload = buildPayload({ ...validMainState(transport), ...metadata }, 'shipping')
-      expect(payload).toMatchObject({ departureAt: '2026-10-30T15:20', consignee: 'ООО Получатель' })
+      expect(payload).toMatchObject({ departureAt: '2026-10-30T12:20:00.000Z', consignee: 'ООО Получатель' })
       expect(payload).not.toHaveProperty('arrivalAt')
       expect(payload).not.toHaveProperty('consignor')
     }

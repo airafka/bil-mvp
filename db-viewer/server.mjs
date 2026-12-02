@@ -41,6 +41,7 @@ async function listen() {
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/time.js', ['time.js', 'text/javascript; charset=utf-8']],
   ['/diagram.js', ['diagram.js', 'text/javascript; charset=utf-8']],
   ['/dagre.min.js', ['../node_modules/@dagrejs/dagre/dist/dagre.min.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],

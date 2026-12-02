@@ -141,7 +141,7 @@ public class ShippingOrderStore {
                 header.fillingType(), header.status(),
                 containers, List.of(), railwayCarriages, containerQuantities,
                 header.contractId(), header.contractName(), header.routeId(),
-                null, null, header.departureAt(), header.consignee(), null, null, header.authorizedRepresentative(), header.phone(), header.email(), header.comment(), header.contractType(), header.createdAt(), header.transportWaybillNumber(), null, header.partyId()
+                null, null, TransportPlanTime.toInstant(header.departureAt()), header.consignee(), null, null, header.authorizedRepresentative(), header.phone(), header.email(), header.comment(), header.contractType(), header.createdAt(), header.transportWaybillNumber(), null, header.partyId()
         );
     }
 

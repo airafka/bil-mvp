@@ -366,7 +366,7 @@ const changeFillingType = (fillingType: FillingType) => {
                 </div>
                 {<div className="form-fields-column">
                   <div className="field horizontal-field"><span>Валюта стоимости груза:</span><div className="ui-readonly-value">RUB</div></div>
-                  <label className="field horizontal-field"><span>{config.kind === 'receiving' ? 'Дата и время поступления:' : 'Дата и время вывоза:'}</span><UiInput type="datetime-local" step={60} value={config.kind === 'receiving' ? form.arrivalAt : form.departureAt} onChange={event => setPlannedAt(event.target.value)} /></label>
+                  <label className="field horizontal-field"><span>{config.kind === 'receiving' ? 'Дата и время поступления, МСК:' : 'Дата и время вывоза, МСК:'}</span><UiInput type="datetime-local" step={60} value={config.kind === 'receiving' ? form.arrivalAt : form.departureAt} onChange={event => setPlannedAt(event.target.value)} /></label>
                 {config.kind === 'receiving' && <label className="field horizontal-field"><span>Собственник КТК по умолчанию:<b>*</b></span><UiSelect aria-label="Собственник КТК по умолчанию" required value={form.defaultContainerOwnerId || ''} disabled={loadingReferences || !form.clientId} onChange={event => setForm(current => ({ ...current, defaultContainerOwnerId: event.target.value }))}><option value="" hidden disabled />{clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}</UiSelect></label>}
                 </div>}
               </div>

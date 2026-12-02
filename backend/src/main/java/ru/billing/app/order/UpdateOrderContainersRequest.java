@@ -16,7 +16,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 public record UpdateOrderContainersRequest(@NotNull List<@NotNull @Valid Attributes> containers, @JsonAlias("defaultContainerOwner") @JsonDeserialize(converter = EntityReference.Id.class) UUID defaultContainerOwnerId, @Size(max=1000) List<@NotNull @Valid Addition> additions, @Valid Metadata metadata) {
-    public record Metadata(@JsonAlias({"planReceivingDateTime", "plannedShippingDateTime"}) java.time.LocalDateTime plannedAt, @Size(max=255) String consignor, @JsonProperty("consigneeName") @Size(max=255) String consignee,
+    public record Metadata(@JsonAlias({"planReceivingDateTime", "plannedShippingDateTime"})
+            @JsonDeserialize(converter = TransportPlanTime.FromJson.class) java.time.LocalDateTime plannedAt,
+            @Size(max=255) String consignor, @JsonProperty("consigneeName") @Size(max=255) String consignee,
             @Valid PartySelection shipper, @Valid @JsonProperty("consignee") PartySelection destination) {
         public Metadata(java.time.LocalDateTime plannedAt, String consignor, String consignee) {
             this(plannedAt, consignor, consignee, null, null);

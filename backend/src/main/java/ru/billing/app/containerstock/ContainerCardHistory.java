@@ -6,6 +6,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,7 +33,11 @@ public class ContainerCardHistory {
     }
 
     public record Filter(Long orderNumber, String orderType, UUID oldClientId, UUID newClientId,
-                         LocalDate createdFrom, LocalDate createdTo) {}
+                         LocalDate createdFrom, LocalDate createdTo, ZoneId createdDateZone) {
+        public Filter {
+            if (createdDateZone == null) createdDateZone = ZoneOffset.UTC;
+        }
+    }
     public record Entry(UUID id, OffsetDateTime createdAt, OffsetDateTime occurredAt, UUID orderId, Long orderNumber,
                         String orderType, UUID oldClientId, UUID newClientId, String oldClientName, String newClientName, String oldStatus, String newStatus) {
         @JsonProperty("newClient")
@@ -106,12 +112,12 @@ public class ContainerCardHistory {
             addFilter(sql, params, "old_client_id", filter.oldClientId, ignored);
             addFilter(sql, params, "new_client_id", filter.newClientId, ignored);
             if (filter.createdFrom != null) {
-                sql.append(" and (created_at at time zone 'UTC')::date >= :createdFrom");
-                params.put("createdFrom", filter.createdFrom);
+                sql.append(" and created_at >= :createdFrom");
+                params.put("createdFrom", filter.createdFrom.atStartOfDay(filter.createdDateZone).toOffsetDateTime());
             }
             if (filter.createdTo != null) {
-                sql.append(" and (created_at at time zone 'UTC')::date <= :createdTo");
-                params.put("createdTo", filter.createdTo);
+                sql.append(" and created_at < :createdBefore");
+                params.put("createdBefore", filter.createdTo.plusDays(1).atStartOfDay(filter.createdDateZone).toOffsetDateTime());
             }
             return jdbc.sql(sql.append(tail).toString()).params(params);
         }

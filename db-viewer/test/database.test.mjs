@@ -2,9 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { quote, installObserver, connection, read, pool, CHANNEL, tablePage } from '../database.mjs';
+import { cellText, stamp } from '../public/time.js';
 
 test('SQL identifiers are quoted, never executed', () => {
   assert.equal(quote('a"; DROP TABLE client; --'), '"a""; DROP TABLE client; --"');
+});
+
+test('viewer formats UTC instants on the Moscow day while preserving PostgreSQL microseconds', () => {
+  const instant = '2026-11-29T21:00:00.123456Z';
+  assert.equal(cellText({ type: 'timestamp with time zone' }, instant), '2026-11-30 00:00:00.123456 МСК');
+  assert.equal(cellText({ type: 'date' }, '2026-11-29'), '2026-11-29');
+  assert.equal(stamp(instant), '00:00:00 МСК');
 });
 
 test('observer sends committed INSERT/UPDATE/DELETE/TRUNCATE; rollback is silent; reads are read-only',
@@ -36,7 +44,9 @@ test('observer sends committed INSERT/UPDATE/DELETE/TRUNCATE; rollback is silent
       assert.equal(events[0].operation, 'INSERT');
       const page = await tablePage(new URLSearchParams({ name: 'viewer_test_record' }));
       assert.equal(page.rows[0].id, '9007199254740993', 'BIGINT must retain precision');
-      assert.equal(page.rows[0].occurred_at, '2026-11-29 21:00:00.123456+00');
+      assert.equal(page.rows[0].occurred_at, '2026-11-29T21:00:00.123456Z');
+      const byLocalTime = await tablePage(new URLSearchParams({ name: 'viewer_test_record', search: '2026-11-30 00:00:00.123456' }));
+      assert.equal(byLocalTime.total, '1');
       await writer.query("UPDATE viewer_test_record SET note='updated'"); await until(() => events.length === 2);
       assert.equal(events[1].operation, 'UPDATE');
       await writer.query('BEGIN'); await writer.query('DELETE FROM viewer_test_record'); await writer.query('ROLLBACK');

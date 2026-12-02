@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { businessDateLabel } from '../applicationClock'
+import { businessDateLabel, moscowInstantLabel } from '../applicationClock'
 import { historyOrderPath, type OwnershipContainer, type OwnershipHeader, type OwnershipVisitPeriod } from '../containerStock'
 import { isSelected, type SelectionChanges } from '../ownershipApi'
 import { UiInput } from './FormControls'
@@ -21,6 +21,7 @@ function entriesForContainer(history: OwnershipVisitPeriod[], order: OwnershipHe
 function EntryCells({ entry, order }: { entry?: EquipmentEntry; order: OwnershipHeader }) {
   if (!entry) return <><td>—</td><td>—</td><td>—</td><td>—</td></>
   const current = entry.orderType === 'SERVICE_ORDER' && entry.orderId === order.id
+  const eventTime = entry.occurredAt ?? entry.date
   return <>
     <td><span className="ownership-order-type">
       {entry.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}
@@ -29,7 +30,9 @@ function EntryCells({ entry, order }: { entry?: EquipmentEntry; order: Ownership
     <td>{current && order.status === 'DRAFT'
       ? <span aria-current="page">{entry.orderNumber}</span>
       : <Link to={historyOrderPath(entry)} aria-current={current ? 'page' : undefined}>{entry.orderNumber}</Link>}</td>
-    <td>{entry.date ? <time dateTime={entry.occurredAt ?? entry.date}>{businessDateLabel(entry.date)}</time> : '—'}</td>
+    <td>{eventTime ? <time dateTime={eventTime}>
+      {entry.occurredAt ? moscowInstantLabel(entry.occurredAt, 'date') : businessDateLabel(eventTime)}
+    </time> : '—'}</td>
     <td>{entry.ownerName}</td>
   </>
 }
