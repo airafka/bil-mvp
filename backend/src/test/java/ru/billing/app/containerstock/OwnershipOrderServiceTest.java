@@ -34,7 +34,7 @@ class OwnershipOrderServiceTest {
 
     private void withOrder(String status) {
         Header header = new Header(orderId, 12, nextOwner, "Б", "CHANGE_OWNER", null, status, null, 0,
-                date, previousOwner, "А", false, null, null, null, false);
+                date, previousOwner, "А", false, null, null, null, false, null);
         when(jdbc.queryForObject("select billing_today()", LocalDate.class)).thenReturn(date);
         when(jdbc.query(contains("for update"), ArgumentMatchers.<RowMapper<UUID>>any(), eq(orderId)))
                 .thenReturn(List.of(orderId));

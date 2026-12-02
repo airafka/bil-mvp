@@ -47,11 +47,15 @@ public class OwnershipOrderService {
     }
     public record Selection(UUID id,UUID containerOwnerId) {}
     public record VisitPeriod(LocalDate date, OffsetDateTime occurredAt, UUID orderId, String orderType, long orderNumber, String ownerName, String transferStatus) {}
+    interface VisitItem {
+        UUID containerVisitId();
+        List<VisitPeriod> visitPeriods();
+    }
     public record Link(UUID id,UUID containerOwnerId,UUID containerId,String containerName,String containerType,
-            UUID clientId,String clientName,String status,UUID containerVisitId,UUID expectedClientId,String resultStatus,String resultReason,List<VisitPeriod> visitPeriods) {}
+            UUID clientId,String clientName,String status,UUID containerVisitId,UUID expectedClientId,String resultStatus,String resultReason,List<VisitPeriod> visitPeriods) implements VisitItem {}
     public record Header(UUID id,long number,UUID clientId,String clientName,String service,String comment,
             String status,OffsetDateTime completionAt,long containerQuantity,LocalDate effectiveDate,UUID sourceClientId,String sourceClientName,
-            boolean exportQueued,OffsetDateTime exportSentAt,String exportError,UUID outboundDataId,boolean exportExhausted) {
+            boolean exportQueued,OffsetDateTime exportSentAt,String exportError,UUID outboundDataId,boolean exportExhausted,OffsetDateTime createdAt) {
         @JsonProperty("newClientOwner")
         public EntityReference newClientOwner() { return EntityReference.named(clientId, clientName); }
 
@@ -68,25 +72,26 @@ public class OwnershipOrderService {
         public long quantity() { return containerQuantity; }
     }
     public record Details(Header order,List<Link> containers) {}
-    private static final String HEADER="""
-        select s.*,e.id as outbound_data_id,e.id is not null as export_queued,(e.success is false and e.attempts>=5) as export_exhausted,
+    static final String HEADER="""
+        select s.*,s.created_at at time zone 'UTC' as creation_instant,e.id as outbound_data_id,e.id is not null as export_queued,(e.success is false and e.attempts>=5) as export_exhausted,
                case when e.success then e.updated_at at time zone 'UTC' end as sent_at,e.error_message,s.completion_at at time zone 'UTC' as confirmation_instant,c.name as client_name,src.name as source_client_name,(select count(*) from service_order_container_current sc where sc.service_order_id=s.id) as quantity
         from service_order_current s join client c on c.id=s.new_client_owner_id
         left join client src on src.id=s.old_client_owner_id
         left join outbound_data e on e.root_object_id=s.id and e.entity_type='SERVICE_ORDER' and e.message_type='SERVICE_ORDER_CHAIN_PACKAGE'
         """;
-    private Header header(java.sql.ResultSet rs)throws java.sql.SQLException {
+    Header header(java.sql.ResultSet rs)throws java.sql.SQLException {
         return new Header(rs.getObject("id",UUID.class),rs.getLong("number"),rs.getObject("new_client_owner_id",UUID.class),rs.getString("client_name"),
             rs.getString("service"),rs.getString("comment"),rs.getString("status"),rs.getObject("confirmation_instant",OffsetDateTime.class),rs.getLong("quantity"),rs.getObject("transferred_at",LocalDate.class),
             rs.getObject("old_client_owner_id",UUID.class),rs.getString("source_client_name"),rs.getBoolean("export_queued"),
-            rs.getObject("sent_at",OffsetDateTime.class),rs.getString("error_message"),rs.getObject("outbound_data_id",UUID.class),rs.getBoolean("export_exhausted"));
+            rs.getObject("sent_at",OffsetDateTime.class),rs.getString("error_message"),rs.getObject("outbound_data_id",UUID.class),rs.getBoolean("export_exhausted"),
+            rs.getObject("creation_instant",OffsetDateTime.class));
     }
     private Header locked(UUID id){
         var ids=jdbc.query("select id from service_order where id=? for update",(rs,n)->rs.getObject(1,UUID.class),id);
         if(ids.isEmpty())throw ApiException.fromSourceCode(HttpStatus.NOT_FOUND,"SERVICE_ORDER_NOT_FOUND","Заявка на смену собственника не найдена","NotFound");
         return jdbc.queryForObject(HEADER+" where s.id=?",(rs,n)->header(rs),id);
     }
-    private void draft(Header h) {
+    void draft(Header h) {
         if (!h.status().equals("DRAFT")) {
             throw ApiException.fromSourceCode(HttpStatus.FORBIDDEN, "SERVICE_ORDER_NOT_DRAFT",
                     "Изменение доступно только для черновика заявки", "AccessDenied");
@@ -99,7 +104,7 @@ public class OwnershipOrderService {
     private void differentOwners(UUID source,UUID target){
         if (target.equals(source)) throw error(HttpStatus.BAD_REQUEST,"OWNERSHIP_SAME_CLIENT","Прежний и новый собственники должны различаться");
     }
-    private LocalDate date(LocalDate value) {
+    LocalDate date(LocalDate value) {
         LocalDate today = jdbc.queryForObject("select billing_today()", LocalDate.class);
         if (value == null) return today;
         if(value.getYear()<1 || value.getYear()>9999) throw error(HttpStatus.BAD_REQUEST,"INVALID_EFFECTIVE_DATE","Укажите дату передачи с годом от 1 до 9999");
@@ -133,7 +138,7 @@ public class OwnershipOrderService {
     private List<Selection> asSelections(List<UUID> ownerIds){
         return ownerIds.stream().map(ownerId -> new Selection(null,ownerId)).toList();
     }
-    private Header header(UUID id){
+    Header header(UUID id){
         var rows=jdbc.query(HEADER+" where s.id=?",(rs,n)->header(rs),id);
         if(rows.isEmpty())throw ApiException.fromSourceCode(HttpStatus.NOT_FOUND,"SERVICE_ORDER_NOT_FOUND","Заявка не найдена","NotFound");
         return rows.getFirst();
@@ -147,9 +152,9 @@ public class OwnershipOrderService {
             rs.getString("container_name"),rs.getString("container_type"),rs.getObject("client_id",UUID.class),rs.getString("client_name"),rs.getString("status"),rs.getObject("container_visit_id",UUID.class),
             rs.getObject("expected_client_id",UUID.class),rs.getString("result_status"),rs.getString("result_reason"),new ArrayList<>());
     }
-    private List<Link> withVisitPeriods(List<Link> rows) {
+    <T extends VisitItem> List<T> withVisitPeriods(List<T> rows) {
         var periodsByVisit = new HashMap<UUID, List<VisitPeriod>>();
-        for (Link row : rows) {
+        for (T row : rows) {
             if (row.containerVisitId() != null) periodsByVisit.put(row.containerVisitId(), row.visitPeriods());
         }
         if (periodsByVisit.isEmpty()) return rows;
@@ -185,7 +190,7 @@ public class OwnershipOrderService {
             where sc.service_order_id=? order by c.code
             """,(rs,n)->link(rs),id);
     }
-    @Transactional public Details update(UUID id,Update request){
+    private Header writeHeader(UUID id, Update request) {
         if(!id.equals(request.id()))throw error(HttpStatus.BAD_REQUEST,"SERVICE_ORDER_ID_MISMATCH","Идентификаторы заявки не совпадают");
         Header h=locked(id);draft(h);
         UUID target=request.clientId()==null?h.clientId():request.clientId();
@@ -194,18 +199,35 @@ public class OwnershipOrderService {
         if (!target.equals(h.clientId())) requireClient(target);
         jdbc.update("update service_order set service=?,comment=?,new_client_owner_id=?,transferred_at=?,updated_at=billing_now() at time zone 'UTC',updated_by='local' where id=?",
                 request.service().name(),request.comment(),target,effective,id);
+        return h;
+    }
+
+    @Transactional public Header updateHeader(UUID id, Update request) {
+        writeHeader(id, request);
+        return header(id);
+    }
+
+    @Transactional public Details update(UUID id,Update request){
+        Header previous = writeHeader(id, request);
         if (request.containerOwnerIds()!=null) return select(id,asSelections(request.containerOwnerIds()));
-        if (!target.equals(h.clientId()) || !effective.equals(h.effectiveDate())){
+        boolean targetChanged = request.clientId() != null && !request.clientId().equals(previous.clientId());
+        boolean dateChanged = request.effectiveDate() != null && !request.effectiveDate().equals(previous.effectiveDate());
+        if (targetChanged || dateChanged){
             var existing=links(id);
-            if (!existing.isEmpty()) validateExisting(locked(id),effective,existing,false);
+            if (!existing.isEmpty()) {
+                Header updated = header(id);
+                validateExisting(updated, updated.effectiveDate(), existing, false);
+            }
         }
         return details(id);
     }
-    @Transactional public void delete(UUID id){
-        draft(locked(id));
+    @Transactional public Header delete(UUID id){
+        var order = locked(id);
+        draft(order);
         if(Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from container_owner_history where order_type='SERVICE_ORDER' and order_id=?)",Boolean.class,id)))
             throw error(HttpStatus.CONFLICT,"SERVICE_ORDER_HAS_HISTORY","Удалить заявку с записями в истории собственников нельзя");
         jdbc.update("delete from service_order_container where service_order_id=?",id);jdbc.update("delete from service_order where id=?",id);
+        return order;
     }
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PagedResponse<Link> available(UUID id,UUID clientId,LocalDate effectiveDate,String query,int page,int size){
