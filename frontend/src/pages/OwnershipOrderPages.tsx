@@ -123,7 +123,6 @@ function OwnershipOrderCard({ id }: { id: string }) {
   const [client, setClient] = useState(''), [effectiveDate, setEffectiveDate] = useState(''), [comment, setComment] = useState('')
   const [clients, setClients] = useState<ReferenceOption[]>([])
   const [selection, setSelection] = useState(emptySelectionChanges)
-  const [savedOnly, setSavedOnly] = useState(false)
   const [page, setPage] = useState(0), [revision, setRevision] = useState(0)
   const [equipment, setEquipment] = useState<{ key: string; data: OwnershipPage<OwnershipContainer> } | null>(null)
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false)
@@ -160,17 +159,16 @@ function OwnershipOrderCard({ id }: { id: string }) {
     return () => { active = false; window.clearInterval(timer) }
   }, [id, awaitingDelivery, busy])
 
-  const picking = editing && !savedOnly
-  const equipmentKey = [order?.id, picking, page, revision, clock.date].join('/')
+  const equipmentKey = [order?.id, editing, page, revision, clock.date].join('/')
   const hasOrder = !!order
   useEffect(() => {
     if (!hasOrder || tab !== 'containers') return
     let active = true
-    getOwnershipContainers(id, picking, page)
+    getOwnershipContainers(id, editing, page)
       .then(value => { if (active) setEquipment({ key: equipmentKey, data: value }) })
       .catch(e => { if (active) setError(errorText(e)) })
     return () => { active = false }
-  }, [id, hasOrder, tab, picking, page, equipmentKey])
+  }, [id, hasOrder, tab, editing, page, equipmentKey])
   const equipmentPage = equipment?.key === equipmentKey ? equipment.data : null
 
   function changeTab(value: 'main' | 'containers') {
@@ -190,7 +188,7 @@ function OwnershipOrderCard({ id }: { id: string }) {
       return
     }
     setParams({ ...(open ? { edit: '1' } : {}), ...(tab === 'containers' ? { tab } : {}) }, { replace: true })
-    setPage(0); setSavedOnly(false); setSelection(emptySelectionChanges()); setEquipment(null)
+    setPage(0); setSelection(emptySelectionChanges()); setEquipment(null)
     if (order) applyHeader(order)
     setError(''); setMessage('')
   }
@@ -243,10 +241,8 @@ function OwnershipOrderCard({ id }: { id: string }) {
     {error && <Notification kind="error" persistent={editing}>{error}</Notification>}{message && <Notification kind="success">{message}</Notification>}
     {needsDateChange && !editing && <Notification kind="error" persistent>Перед проведением измените дату передачи. Последняя допустимая дата — {businessDateLabel(clock.date)}.</Notification>}
     <div className="form-workspace"><div className="ownership-tabs-toolbar"><OwnershipTabs tab={tab} change={changeTab} disabled={busy} />
-      {editing && tab === 'containers' && <><label className="ownership-container-choice">
-        <UiInput type="checkbox" checked={savedOnly} disabled={busy} onChange={e => { setSavedOnly(e.target.checked); setPage(0); setError('') }} />
-        Только сохранённые КТК
-      </label>{selectionCount > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => setSelection({ ...emptySelectionChanges(), cleared: true })}>Снять выбор КТК</button>}</>}
+      {editing && tab === 'containers' && selectionCount > 0 && <button type="button" className="secondary-button" disabled={busy}
+        onClick={() => setSelection({ ...emptySelectionChanges(), cleared: true })}>Снять выбор КТК</button>}
     </div>
       {tab === 'main' && <><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Основная информация</h2></div><dl className="details-grid">
         <div><dt>Номер заявки</dt><dd>{order.number}</dd></div><div><dt>Статус</dt><dd><StatusBadge status={order.status} /></dd></div>
@@ -262,8 +258,8 @@ function OwnershipOrderCard({ id }: { id: string }) {
         </UiSelect> : order.newClientOwner.name}</dd></div><div className="ownership-service-field"><dt>Операция</dt><dd>Смена собственника КТК</dd></div>
       </dl></section><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Дополнительная информация</h2></div>{editing ? <label className="field horizontal-field ownership-comment"><span>Комментарий</span><UiTextarea disabled={busy} value={comment} maxLength={1000} onChange={e => setComment(e.target.value)} placeholder="Введите комментарий" /></label> : <dl className="details-grid"><div className="details-wide"><dt>Комментарий</dt><dd className="ownership-comment-text">{order.comment || '—'}</dd></div></dl>}</section></>}
       {tab === 'containers' && <>
-        {picking && headerDirty && <p className="composition-hint">Подбор использует сохранённые поля вкладки «Основное».</p>}
-        <OwnershipContainerTable order={order} rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={picking} selection={editing ? selection : undefined} busy={busy}
+        {editing && headerDirty && <p className="composition-hint">Подбор использует сохранённые поля вкладки «Основное».</p>}
+        <OwnershipContainerTable order={order} rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={editing} selection={editing ? selection : undefined} busy={busy}
           onToggle={(row, checked) => setSelection(previous => toggleSelection(previous, row, checked))} />
         {equipmentPage && <Pagination data={equipmentPage} change={setPage} />}
       </>}
