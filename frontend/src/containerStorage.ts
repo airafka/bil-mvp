@@ -7,6 +7,7 @@ export type StoragePeriod = {
   endOrderId?: string; endOrderType?: string; endOrderNumber?: number;
   receivingClientName?: string; receivingOwnerName?: string; arrivalTransport?: string; arrivalParty?: string; arrivalCargo?: string;
   shippingClientName?: string; shippingOwnerName?: string; departureTransport?: string; departureParty?: string; departureCargo?: string;
+  arrivalForwarder?: string; arrivalShipper?: string; departureForwarder?: string; departureConsignee?: string;
 }
 export type StorageVisit = {
   id: string; containerId: string; containerName: string; receivingAt: string; shippingAt?: string;
@@ -14,7 +15,6 @@ export type StorageVisit = {
   storageDays: number; storageDaysInPeriod?: number; periods: StoragePeriod[];
 }
 export const storageDate = (value?: string) => moscowInstantLabel(value ?? null, 'minute')
-export const storageClientOwner = (client?: string, owner?: string) => !client && !owner ? '' : (client || '—') + ' / ' + (owner || '—')
 export const storageTransport = (value?: string) => ({ VEHICLE: 'Авто', RAILWAY: 'ЖД' }[value ?? ''] ?? '')
 export const storageBoundaryLabel = (value?: string) => ({ RECEIVING_ORDER: 'Поставка', SHIPPING_ORDER: 'Вывоз', SERVICE_ORDER: 'Смена собственника' }[value ?? ''] ?? '')
 export const operationLabel = (value?: string) => ({

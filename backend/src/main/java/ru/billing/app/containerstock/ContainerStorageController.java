@@ -22,7 +22,8 @@ public class ContainerStorageController {
         String ownerName,OffsetDateTime arrivalAt,OffsetDateTime departureAt,String status,long storageDays,Long storageDaysInPeriod,
         UUID startOrderId,String startOrderType,Long startOrderNumber,UUID endOrderId,String endOrderType,Long endOrderNumber,
         String receivingClientName,String receivingOwnerName,String arrivalTransport,String arrivalParty,String arrivalCargo,
-        String shippingClientName,String shippingOwnerName,String departureTransport,String departureParty,String departureCargo) {}
+        String shippingClientName,String shippingOwnerName,String departureTransport,String departureParty,String departureCargo,
+        String arrivalForwarder,String arrivalShipper,String departureForwarder,String departureConsignee) {}
     private static final String FROM="""
         from container_storage_period_at(?::date) p
         join container_owner_history h on h.id=p.start_history_id
@@ -237,14 +238,19 @@ public class ContainerStorageController {
         var end=rs.getObject("shipping_at",OffsetDateTime.class);
         var endType=rs.getString("end_order_type");
         var span=storageSpan(start,end,asOf);
+        String arrivalForwarder = rs.getString("arrival_forwarder");
+        String arrivalShipper = rs.getString("arrival_shipper");
+        String departureForwarder = rs.getString("departure_forwarder");
+        String departureConsignee = rs.getString("departure_consignee");
         return new Row(rs.getObject("id",UUID.class),rs.getObject("container_id",UUID.class),rs.getString("container_name"),
             rs.getString("owner_name"),start,end,status,span.daysWithin(StayPeriod.ALL_TIME),
             stay.specified() ? span.daysWithin(stay) : null,
             rs.getObject("start_order_id",UUID.class),rs.getString("start_order_type"),rs.getObject("start_order_number",Long.class),
             rs.getObject("end_order_id",UUID.class),rs.getString("end_order_type"),rs.getObject("end_order_number",Long.class),
             rs.getString("receiving_client_name"),rs.getString("receiving_owner_name"),rs.getString("arrival_transport"),
-            partyPair(rs.getString("arrival_forwarder"), rs.getString("arrival_shipper")),rs.getString("arrival_cargo"),
+            partyPair(arrivalForwarder, arrivalShipper),rs.getString("arrival_cargo"),
             rs.getString("shipping_client_name"),rs.getString("shipping_owner_name"),rs.getString("departure_transport"),
-            partyPair(rs.getString("departure_forwarder"), rs.getString("departure_consignee")),rs.getString("departure_cargo"));
+            partyPair(departureForwarder, departureConsignee),rs.getString("departure_cargo"),
+            arrivalForwarder,arrivalShipper,departureForwarder,departureConsignee);
     }
 }

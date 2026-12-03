@@ -26,25 +26,40 @@
 .storage-number-options li[aria-disabled="true"] { color: var(--ui-field-placeholder); background: transparent; cursor: default; }
 .storage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .storage-review { color: #9a3412; }
-.storage-table td:first-child { white-space: nowrap; font-weight: normal; }
 @media (max-width: 640px) { .storage-page .storage-filters .field { flex: 1 1 160px; } }
 
-.app-shell .storage-expand { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #334155; cursor: pointer; }
+.storage-page .table-wrap { container-type: inline-size; }
+.app-shell .storage-table .storage-visit-row > th { padding: 4px 12px; text-align: left; border-bottom: 1px solid var(--table-border); background: white; }
+.storage-visit-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.storage-visit-heading a { color: var(--text); font-weight: 600; }
+.storage-visit-heading a:hover { color: var(--blue); text-decoration: underline; }
+.storage-visit-totals { display: flex; align-items: center; }
+.storage-period-count { display: inline-grid; place-items: center; min-width: 20px; padding: 1px 5px; border-radius: 4px; background: #f2f4f7; font-size: 12px; font-weight: 500; cursor: pointer; list-style: none; }
+.storage-period-count::-webkit-details-marker { display: none; }
+.storage-period-count:focus-visible { outline: 2px solid var(--ui-field-focus); }
+.storage-visit-days { margin-left: 8px; font-size: 12px; color: var(--ui-field-label); }
+.app-shell .storage-expand { display: inline-grid; place-items: center; width: 24px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ui-field-label); cursor: pointer; }
 .storage-expand svg { transition: transform 120ms ease; }
 .storage-expand[aria-expanded="true"] svg { transform: rotate(90deg); }
-.storage-expand:focus-visible { outline: 2px solid var(--ui-field-focus); outline-offset: 2px; }
-.app-shell .storage-table > tbody > .storage-visit-row { background: #f5f7fb; }
-.app-shell .storage-table > tbody > .storage-visit-open { background: #edf3fc; }
-.app-shell .storage-table .storage-visit-total { font-weight: 500; }
-.app-shell .storage-table > tbody > .storage-period-row { background: #fff; }
-.app-shell .storage-table > tbody > .storage-period-row:hover { background: #f5f9ff; }
-.app-shell .storage-table > tbody > .storage-period-selected { background: #e4efff; }
-.app-shell .storage-table > tbody > .storage-period-row > td { border-top-color: #edf1f7; }
-.storage-period-guide { position: relative; }
-.storage-period-guide::before { content: ''; position: absolute; left: 21px; top: 0; bottom: 0; width: 1px; background: #c8d6e9; }
-.storage-period-guide::after { content: ''; position: absolute; left: 21px; top: 50%; width: 10px; height: 1px; background: #c8d6e9; }
-.storage-period-last .storage-period-guide::before { bottom: 50%; }
-.storage-expand:hover { background: #dfe9f7; }
+.app-shell .storage-expand:hover { background: #edf2fa; }
+.storage-expand:focus-visible { outline: 2px solid var(--ui-field-focus); }
+.app-shell .storage-table .storage-period-row > td:first-child { padding-left: 40px; }
+.app-shell .storage-table .storage-period-row time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-shell .storage-table .storage-period-selected > td { background: #eaf2ff; }
+.app-shell .storage-table .storage-details-row > td { padding: 0; background: white; }
+.storage-visit-cards { position: sticky; left: 0; box-sizing: border-box; width: min(100%, 100cqi); padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.storage-transport-card { min-width: 0; padding: 14px; background: var(--ui-field-blocked-fill); border: 1px solid var(--table-border); border-radius: 4px; }
+.storage-transport-card h3 { margin: 0 0 12px; font-size: var(--table-body-font); font-weight: 600; }
+.storage-transport-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
+.storage-transport-fields dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 4px 12px; margin: 0; }
+.storage-transport-fields dt { color: var(--ui-field-label); }
+.storage-transport-fields dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+@container (max-width: 1300px) { .storage-transport-fields { grid-template-columns: 1fr; } }
+@container (max-width: 700px) { .storage-visit-cards { grid-template-columns: 1fr; } }
+@media (max-width: 640px) and (max-height: 700px) {
+  .workspace:has(.storage-page) { height: auto; min-height: 100dvh; }
+  .storage-page > .table-card { flex: 0 0 auto; height: max(15rem, 50dvh); }
+}
 @media (prefers-reduced-motion: reduce) { .storage-expand svg { transition: none; } }
 
 .storage-page .storage-filters .storage-period-field { width: 236px; flex-basis: 236px; }

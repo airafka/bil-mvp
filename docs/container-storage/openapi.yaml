@@ -280,6 +280,8 @@ components:
         receivingClientName: {type: string, description: Клиент исходной заявки на поставку}
         receivingOwnerName: {type: string, description: Собственник КТК в исходной поставке}
         arrivalTransport: {type: string, enum: [VEHICLE, RAILWAY]}
+        arrivalForwarder: {type: string, description: Экспедитор рейса исходной поставки}
+        arrivalShipper: {type: string, description: Грузоотправитель исходной заявки на поставку}
         arrivalParty:
           type: string
           description: Экспедитор рейса / грузоотправитель поставки. При одном значении на месте второго ставится «—». При отсутствии обеих сторон поле пропускается.
@@ -292,6 +294,8 @@ components:
         shippingClientName: {type: string, description: Клиент фактического вывоза}
         shippingOwnerName: {type: string, description: Собственник в строке КТК фактического вывоза}
         departureTransport: {type: string, enum: [VEHICLE, RAILWAY]}
+        departureForwarder: {type: string, description: Экспедитор рейса фактического вывоза}
+        departureConsignee: {type: string, description: Грузополучатель фактического вывоза}
         departureParty:
           type: string
           description: Экспедитор рейса / грузополучатель вывоза. Правила заполнения пары совпадают с arrivalParty.
@@ -480,6 +484,8 @@ components:
                 receivingClientName: "Клиент А"
                 receivingOwnerName: "Собственник А"
                 arrivalTransport: "RAILWAY"
+                arrivalForwarder: "Экспедитор А"
+                arrivalShipper: "Отправитель А"
                 arrivalParty: "Экспедитор А / Отправитель А"
                 arrivalCargo: "011005 — Пшеница; 161128 — Лесоматериалы"
               - id: "10000000-0000-4000-8000-000000000002"
@@ -500,11 +506,14 @@ components:
                 receivingClientName: "Клиент А"
                 receivingOwnerName: "Собственник А"
                 arrivalTransport: "RAILWAY"
+                arrivalForwarder: "Экспедитор А"
+                arrivalShipper: "Отправитель А"
                 arrivalParty: "Экспедитор А / Отправитель А"
                 arrivalCargo: "011005 — Пшеница; 161128 — Лесоматериалы"
                 shippingClientName: "Клиент Б"
                 shippingOwnerName: "Собственник Б"
                 departureTransport: "VEHICLE"
+                departureConsignee: "Получатель Б"
                 departureParty: "— / Получатель Б"
                 departureCargo: "324116 — Металлопрокат"
         page: 0
@@ -536,6 +545,8 @@ components:
                 receivingClientName: "Клиент А"
                 receivingOwnerName: "Собственник А"
                 arrivalTransport: "RAILWAY"
+                arrivalForwarder: "Экспедитор А"
+                arrivalShipper: "Отправитель А"
                 arrivalParty: "Экспедитор А / Отправитель А"
                 arrivalCargo: "011005 — Пшеница"
         page: 0
@@ -567,6 +578,8 @@ components:
                 receivingClientName: "Клиент А"
                 receivingOwnerName: "Собственник А"
                 arrivalTransport: "VEHICLE"
+                arrivalForwarder: "Экспедитор А"
+                arrivalShipper: "Отправитель А"
                 arrivalParty: "Экспедитор А / Отправитель А"
         page: 0
         size: 20
@@ -601,11 +614,14 @@ components:
             receivingClientName: "Клиент А"
             receivingOwnerName: "Собственник А"
             arrivalTransport: "RAILWAY"
+            arrivalForwarder: "Экспедитор А"
+            arrivalShipper: "Отправитель А"
             arrivalParty: "Экспедитор А / Отправитель А"
             arrivalCargo: "011005 — Пшеница; 161128 — Лесоматериалы"
             shippingClientName: "Клиент Б"
             shippingOwnerName: "Собственник Б"
             departureTransport: "VEHICLE"
+            departureConsignee: "Получатель Б"
             departureParty: "— / Получатель Б"
             departureCargo: "324116 — Металлопрокат"
           - id: "10000000-0000-4000-8000-000000000001"
@@ -625,6 +641,8 @@ components:
             receivingClientName: "Клиент А"
             receivingOwnerName: "Собственник А"
             arrivalTransport: "RAILWAY"
+            arrivalForwarder: "Экспедитор А"
+            arrivalShipper: "Отправитель А"
             arrivalParty: "Экспедитор А / Отправитель А"
             arrivalCargo: "011005 — Пшеница; 161128 — Лесоматериалы"
         page: 0
