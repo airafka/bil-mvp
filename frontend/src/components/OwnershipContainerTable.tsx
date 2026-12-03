@@ -1,25 +1,21 @@
 import { Link } from 'react-router'
 import { businessDateLabel } from '../applicationClock'
-import { historyOrderPath, type OwnershipContainer, type OwnershipHeader, type OwnershipVisitPeriod } from '../containerStock'
+import { historyOrderPath, type OwnershipContainer, type OwnershipVisitPeriod } from '../containerStock'
 import { isSelected, type SelectionChanges } from '../ownershipApi'
 import { UiInput } from './FormControls'
 
-function EntryCells({ entry, order }: { entry?: OwnershipVisitPeriod; order: OwnershipHeader }) {
+function EntryCells({ entry }: { entry?: OwnershipVisitPeriod }) {
   if (!entry) return <><td>—</td><td>—</td><td>—</td><td>—</td></>
-  const current = order.status === 'DONE' && entry.orderType === 'SERVICE_ORDER' && entry.orderId === order.id
   return <>
-    <td><span className="ownership-order-type">
-      {entry.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}
-      {current && <span className="status-badge ownership-current-badge">Текущая заявка</span>}
-    </span></td>
-    <td><Link to={historyOrderPath(entry)} aria-current={current ? 'page' : undefined}>{entry.orderNumber}</Link></td>
+    <td>{entry.orderType === 'RECEIVING_ORDER' ? 'Поставка' : 'Смена собственника'}</td>
+    <td><Link to={historyOrderPath(entry)}>{entry.orderNumber}</Link></td>
     <td>{entry.date ? <time dateTime={entry.date}>{businessDateLabel(entry.date)}</time> : '—'}</td>
     <td>{entry.ownerName}</td>
   </>
 }
 
-export function OwnershipContainerTable({ order, rows, loading, picking, selection, busy, onToggle }: {
-  order: OwnershipHeader; rows: OwnershipContainer[]; loading: boolean; picking: boolean; selection?: SelectionChanges; busy: boolean
+export function OwnershipContainerTable({ rows, loading, picking, selection, busy, onToggle }: {
+  rows: OwnershipContainer[]; loading: boolean; picking: boolean; selection?: SelectionChanges; busy: boolean
   onToggle: (row: OwnershipContainer, checked: boolean) => void
 }) {
   return <div className="table-wrap"><table className="ownership-container-table">
@@ -41,9 +37,9 @@ export function OwnershipContainerTable({ order, rows, loading, picking, selecti
               {row.container.code}
             </label> : row.container.code}
           </th>
-          <EntryCells entry={entries[0]} order={order} />
+          <EntryCells entry={entries[0]} />
         </tr>
-        {entries.slice(1).map(entry => <tr key={entry.orderType + '/' + entry.orderId}><EntryCells entry={entry} order={order} /></tr>)}
+        {entries.slice(1).map(entry => <tr key={entry.orderType + '/' + entry.orderId}><EntryCells entry={entry} /></tr>)}
       </tbody>
     })}
   </table></div>

@@ -258,7 +258,7 @@ function OwnershipOrderCard({ id }: { id: string }) {
       </dl></section><section className="form-section ui-form-section"><div className="form-section-heading"><h2>Дополнительная информация</h2></div>{editing ? <label className="field horizontal-field ownership-comment"><span>Комментарий</span><UiTextarea disabled={busy} value={comment} maxLength={1000} onChange={e => setComment(e.target.value)} placeholder="Введите комментарий" /></label> : <dl className="details-grid"><div className="details-wide"><dt>Комментарий</dt><dd className="ownership-comment-text">{order.comment || '—'}</dd></div></dl>}</section></>}
       {tab === 'containers' && <>
         {editing && headerDirty && <p className="composition-hint">Подбор использует сохранённые поля вкладки «Основное».</p>}
-        <OwnershipContainerTable order={order} rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={editing} selection={editing ? selection : undefined} busy={busy}
+        <OwnershipContainerTable rows={equipmentPage?.content ?? []} loading={!equipmentPage && !error} picking={editing} selection={editing ? selection : undefined} busy={busy}
           onToggle={(row, checked) => setSelection(previous => toggleSelection(previous, row, checked))} />
         {equipmentPage && <Pagination data={equipmentPage.page} change={setPage} />}
       </>}

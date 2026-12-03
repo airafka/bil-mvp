@@ -12,8 +12,6 @@
 .app-shell .ownership-container-table th[scope="rowgroup"] { background: inherit; vertical-align: top; }
 .ownership-container-choice { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .ownership-order-type-column { width: 18rem; }
-.ownership-order-type { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.ownership-container-table .ownership-current-badge { color: #175cd3; background: #eff8ff; }
 @media (max-width: 760px) {
   .ownership-tabs-toolbar { flex-wrap: wrap; }
   .ownership-page .ownership-comment { grid-template-columns: 1fr; }
