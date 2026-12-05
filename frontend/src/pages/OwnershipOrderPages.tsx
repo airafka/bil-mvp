@@ -65,8 +65,8 @@ export function OwnershipOrderCreatePage() {
   const [sourceClient, setSourceClient] = useState('')
   const [clients, setClients] = useState<ReferenceOption[]>([]), [client, setClient] = useState(''), [comment, setComment] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   function checkFields() {
-    if (!sourceClient) setError('Выберите прежнего собственника КТК')
-    else if (!client || client === sourceClient) setError('Выберите нового собственника, отличного от прежнего')
+    if (!sourceClient) setError('Выберите собственника до передачи')
+    else if (!client || client === sourceClient) setError('Укажите разных клиентов в полях «Собственник до передачи» и «Новый собственник»')
     else if (!effectiveDate) setError('Укажите дату передачи')
     else if (effectiveDate > clock.date) setError('Дата передачи должна быть не позднее рабочей даты')
     else return true
@@ -93,7 +93,7 @@ export function OwnershipOrderCreatePage() {
         <div className="form-fields-grid"><div className="form-fields-column">
           <label className="field horizontal-field"><span>Номер заявки</span><UiInput value="" readOnly /></label>
           <label className="field horizontal-field"><span>Количество КТК</span><UiInput value={0} readOnly /></label>
-          <label className="field horizontal-field"><span>Прежний собственник <b>*</b></span><UiSelect required disabled={busy} value={sourceClient} onChange={e => {
+          <label className="field horizontal-field"><span>Собственник до передачи <b>*</b></span><UiSelect required disabled={busy} value={sourceClient} onChange={e => {
             const id = e.target.value
             setSourceClient(id)
             if (client === id) setClient('')
@@ -197,7 +197,7 @@ function OwnershipOrderCard({ id }: { id: string }) {
     if (savingHeader) {
       if (!effectiveDate) { setError('Укажите дату передачи'); return }
       if (effectiveDate > clock.date) { setError('Дата передачи должна быть не позднее рабочей даты'); return }
-      if (!client || client === order.oldClientOwner?.id) { setError('Выберите нового собственника, отличного от прежнего'); return }
+      if (!client || client === order.oldClientOwner?.id) { setError('Укажите разных клиентов в полях «Собственник до передачи» и «Новый собственник»'); return }
     }
     lock.current = true; setBusy(true); setError(''); setMessage('')
     try {
@@ -250,7 +250,7 @@ function OwnershipOrderCard({ id }: { id: string }) {
         </dd></div>}
         <div><dt>Количество КТК</dt><dd>{editing ? selectionCount : order.quantity}</dd></div><div><dt>Проведено (МСК)</dt><dd>{order.status === 'DONE' ? moscowInstantLabel(order.completionAt) : '—'}</dd></div>
         <div><dt><label htmlFor="ownership-effective-date">Дата передачи</label></dt><dd>{editing ? <UiInput id="ownership-effective-date" type="date" required max={clock.date} disabled={busy} value={effectiveDate} onChange={e => { setEffectiveDate(e.target.value); setError('') }} /> : order.transferredAt ? businessDateLabel(order.transferredAt) : '—'}</dd></div>
-        <div><dt>Прежний собственник</dt><dd>{order.oldClientOwner?.name || '—'}</dd></div>
+        <div><dt>Собственник до передачи</dt><dd>{order.oldClientOwner?.name || '—'}</dd></div>
         <div><dt><label htmlFor="ownership-new-client">Новый собственник</label></dt><dd>{editing ? <UiSelect id="ownership-new-client" required disabled={busy} value={client} onChange={e => { setClient(e.target.value); setError('') }}>
           {client === order.newClientOwner.id && !clients.some(c => c.id === client) && <option value={client}>{order.newClientOwner.name}</option>}
           {clients.filter(c => c.id !== order.oldClientOwner?.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
