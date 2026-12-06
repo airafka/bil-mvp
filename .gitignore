@@ -13,6 +13,7 @@ postgres-data/
 
 # Local archives and database backups
 *.7z
+*.zip
 *.dump
 *.backup
 backups/
@@ -23,7 +24,14 @@ backups/
 !database/billing-next-snapshot.dump
 
 # Generated browser profiles and local diagnostic artifacts
+/screenshots/
 /scripts/route-layout-test-profile-*/
+/scripts/reset-ui-profile-*/
+/reset-ui-profile-*/
+/scripts/*-result.json
+/scripts/*-results.json
+/*-result.json
+/*-results.json
 /database/*.png
 /database/*.json
 /database/*.jar
