@@ -9,6 +9,15 @@ import static org.assertj.core.api.Assertions.*;
 
 class WaybillValidatorTest {
     private final WaybillValidator validator = new WaybillValidator();
+    private final UUID emptyCode = UUID.randomUUID();
+    private CreateWaybillRequest validate(CreateWaybillRequest request) { return validator.normalizeAndValidate(request, emptyCode); }
+    @Test void rejectsPositiveWeightForEmptyContainerCode() {
+        var marker = new WaybillProductRequest(emptyCode, BigDecimal.ONE, null);
+        var container = new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("3200"), null);
+        var carriage = new WaybillRailwayCarriageRequest(UUID.randomUUID(), List.of(container));
+        assertError(new CreateWaybillRequest(null, 1, 2, "P", null, null, List.of(carriage), List.of(marker)),
+                "EMPTY_CONTAINER_ETSNG_CONFLICT");
+    }
     @Test void requiresProductsEvenForEmptyComposition() {
         assertError(new CreateWaybillRequest(null, 1, 2, "P", List.of()), "WAYBILL_PRODUCTS_REQUIRED");
     }
@@ -17,17 +26,17 @@ class WaybillValidatorTest {
         var second = new WaybillProductRequest(UUID.randomUUID(), new BigDecimal("900"), null);
         var container = new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("5000"), null);
         var carriages = List.of(new WaybillRailwayCarriageRequest(UUID.randomUUID(), List.of(container)));
-        var normalized = validator.normalizeAndValidate(new CreateWaybillRequest(null, 1, 2, "P", null, null, carriages, List.of(first, second)));
+        var normalized = validate(new CreateWaybillRequest(null, 1, 2, "P", null, null, carriages, List.of(first, second)));
         assertThat(normalized.products()).hasSize(2);
         assertError(new CreateWaybillRequest(null, 1, 2, "P", null, null, List.of(), List.of(first, second)), "MULTIPLE_PRODUCTS_SINGLE_CONTAINER");
     }
     @Test void trimsPayerAndNormalizesEmptyComposition() {
-        var result = validator.normalizeAndValidate(new CreateWaybillRequest(null, 1, 2, "  Payer  ", UUID.randomUUID(), List.of()));
+        var result = validate(new CreateWaybillRequest(null, 1, 2, "  Payer  ", UUID.randomUUID(), List.of()));
         assertThat(result.payer()).isEqualTo("Payer");
         assertThat(result.railwayCarriages()).isEmpty();
     }
     @Test void acceptsPreciseGrossWeight() {
-        assertThatCode(() -> validator.normalizeAndValidate(request(new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("25000.125"), UUID.randomUUID())))).doesNotThrowAnyException();
+        assertThatCode(() -> validate(request(new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("25000.125"), UUID.randomUUID())))).doesNotThrowAnyException();
     }
     @Test void rejectsMissingOrInvalidGrossWeight() {
         for (BigDecimal value : java.util.Arrays.asList(null, BigDecimal.ZERO, new BigDecimal("-1"))) {
@@ -49,14 +58,14 @@ class WaybillValidatorTest {
     @Test void acceptsOneHeaderCargoWithoutPerContainerCargo() {
         UUID cargo = UUID.randomUUID();
         var legacy = request(new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("5000"), null));
-        var result = validator.normalizeAndValidate(new CreateWaybillRequest(null, 1, 2, "P", cargo, legacy.railwayCarriages()));
+        var result = validate(new CreateWaybillRequest(null, 1, 2, "P", cargo, legacy.railwayCarriages()));
         assertThat(result.products().getFirst().etsngCodeId()).isEqualTo(cargo);
         assertThat(result.railwayCarriages().getFirst().containers().getFirst().etsngCodeId()).isNull();
     }
     @Test void infersOneLegacyCargoAndRejectsConflictingHeaderOrRows() {
         UUID cargo = UUID.randomUUID();
         var legacy = request(new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("5000"), cargo));
-        assertThat(validator.normalizeAndValidate(legacy).products().getFirst().etsngCodeId()).isEqualTo(cargo);
+        assertThat(validate(legacy).products().getFirst().etsngCodeId()).isEqualTo(cargo);
         assertError(new CreateWaybillRequest(null, 1, 2, "P", UUID.randomUUID(), legacy.railwayCarriages()), "SINGLE_WAYBILL_CARGO");
         assertError(new CreateWaybillRequest(null, 1, 2, "P", List.of(new WaybillRailwayCarriageRequest(UUID.randomUUID(), List.of(
                 new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("5000"), cargo),
@@ -66,7 +75,7 @@ class WaybillValidatorTest {
         return new CreateWaybillRequest(null, 1, 2, "P", List.of(new WaybillRailwayCarriageRequest(UUID.randomUUID(), List.of(container))));
     }
     private void assertError(CreateWaybillRequest request, String code) {
-        assertThatThrownBy(() -> validator.normalizeAndValidate(request)).isInstanceOf(ApiException.class)
+        assertThatThrownBy(() -> validate(request)).isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException)e).getCode()).isEqualTo(code);
     }
 }

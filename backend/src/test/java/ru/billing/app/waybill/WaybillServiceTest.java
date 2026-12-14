@@ -25,11 +25,13 @@ class WaybillServiceTest {
         CreateWaybillRequest request = new CreateWaybillRequest(
                 null, 1, 2, "P", List.of()
         );
-        when(validator.normalizeAndValidate(request)).thenReturn(request);
+        var emptyCode = java.util.UUID.randomUUID();
+        when(store.emptyContainerEtsngId()).thenReturn(emptyCode);
+        when(validator.normalizeAndValidate(request, emptyCode)).thenReturn(request);
         org.mockito.Mockito.doThrow(new ApiException(HttpStatus.NOT_FOUND, "REFERENCE_NOT_FOUND", "Нет ссылки"))
                 .when(references).validate(request);
 
         assertThatThrownBy(() -> service.create(request)).isInstanceOf(ApiException.class);
-        verify(store, never()).create(request);
+        verify(store, never()).create(request, emptyCode);
     }
 }

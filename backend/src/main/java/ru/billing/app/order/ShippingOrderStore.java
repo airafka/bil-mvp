@@ -238,6 +238,7 @@ public class ShippingOrderStore {
                   left join seal_type st on st.id = oc.seal_type_id
                   left join danger_class hc on hc.id = oc.danger_class_id
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
+                       and item.etsng_code_id <> empty_container_etsng_id()
                   left join etsng_code e on e.id = item.etsng_code_id
                  where oc.shipping_order_id = ? and oc.shipping_order_railway_carriage_id is null
                  order by c.code
@@ -270,6 +271,7 @@ public class ShippingOrderStore {
                   left join seal_type st on st.id = oc.seal_type_id
                   left join danger_class hc on hc.id = oc.danger_class_id
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
+                       and item.etsng_code_id <> empty_container_etsng_id()
                   left join etsng_code e on e.id = item.etsng_code_id
                  where sorc.shipping_order_id = ?
                  order by rc.code, sorc.id, c.code

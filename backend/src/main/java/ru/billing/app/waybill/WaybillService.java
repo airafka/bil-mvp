@@ -25,9 +25,10 @@ public class WaybillService {
 
     @Transactional
     public CreatedWaybillResponse create(CreateWaybillRequest request) {
-        CreateWaybillRequest normalized = validator.normalizeAndValidate(request);
+        var emptyCode = store.emptyContainerEtsngId();
+        CreateWaybillRequest normalized = validator.normalizeAndValidate(request, emptyCode);
         referenceValidator.validate(normalized);
-        return store.create(normalized);
+        return store.create(normalized, emptyCode);
     }
 
     @Transactional(readOnly = true)

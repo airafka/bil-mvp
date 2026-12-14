@@ -12,7 +12,11 @@ public class WaybillStore {
     private final JdbcTemplate jdbc;
     public WaybillStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public CreatedWaybillResponse create(CreateWaybillRequest request) {
+    public UUID emptyContainerEtsngId() {
+        return jdbc.queryForObject("select empty_container_etsng_id()", UUID.class);
+    }
+
+    public CreatedWaybillResponse create(CreateWaybillRequest request, UUID emptyCode) {
         jdbc.execute("select pg_advisory_xact_lock(1743125938)");
         UUID id = UUID.randomUUID();
         UUID departure = reference("railway_station", "esr_code", request.departureStation().toString());
@@ -21,6 +25,7 @@ public class WaybillStore {
         String number = jdbc.queryForObject("insert into waybill (id, receiving_order_id, departure_station_id, destination_station_id, payer_id, number) values (?, ?, ?, ?, ?, coalesce(?, nextval('waybill_number_seq')::text)) returning number",
                 String.class, id, request.receivingOrderId(), departure, destination, payer, request.number());
         BigDecimal cargoWeight = BigDecimal.ZERO;
+        boolean hasEmptyContainer = false;
         for (var carriage : request.railwayCarriages()) {
             UUID carriageId = UUID.randomUUID();
             jdbc.update("insert into waybill_railway_carriage (id, waybill_id, railway_carriage_id) values (?, ?, ?)", carriageId, id, carriage.railwayCarriageId());
@@ -28,6 +33,9 @@ public class WaybillStore {
                 BigDecimal tare = jdbc.queryForObject("select weight from container where id = ? for share", BigDecimal.class, container.containerId());
                 BigDecimal net = container.netWeight() == null ? container.grossWeight().subtract(tare) : container.netWeight();
                 if (net.signum() < 0 || net.compareTo(container.grossWeight()) > 0) throw error("INVALID_NET_WEIGHT", "Нетто КТК должно быть от нуля до брутто");
+                if (net.signum() > 0 && emptyCode.equals(container.etsngCodeId()))
+                    throw error("EMPTY_CONTAINER_ETSNG_CONFLICT", "Код порожнего КТК применим только при нулевой массе нетто");
+                if (net.signum() == 0) hasEmptyContainer = true;
                 cargoWeight = cargoWeight.add(net);
                 UUID containerRowId = UUID.randomUUID();
                 String owner = container.owner();
@@ -42,12 +50,24 @@ public class WaybillStore {
                 } else if (sealTypeId != null) throw error("SEAL_NUMBERS_REQUIRED", "Укажите номер ЗПУ для выбранного типа");
             }
         }
-        for (var product : request.products()) {
-            UUID dangerProductId = new DangerProductResolver(jdbc).resolve(product);
-            jdbc.update("insert into waybill_product (id, waybill_id, etsng_code_id, sign_danger, weight, danger_product_id) values (?, ?, ?, ?, ?, ?)",
-                    UUID.randomUUID(), id, product.etsngCodeId(), product.signDanger(), product.weight() == null ? cargoWeight : product.weight(), dangerProductId);
+        var goods = request.products().stream().filter(p -> !emptyCode.equals(p.etsngCodeId())).toList();
+        boolean onlyEmptyContainers = hasEmptyContainer && cargoWeight.signum() == 0;
+        if (!hasEmptyContainer && goods.size() != request.products().size())
+            throw error("EMPTY_CONTAINER_ETSNG_CONFLICT", "В накладной нет порожнего КТК для кода 391498");
+        if (!onlyEmptyContainers && goods.isEmpty()) throw error("WAYBILL_PRODUCTS_REQUIRED", "Выберите груз по ЕТСНГ");
+        if (onlyEmptyContainers && (goods.size() > 1 || goods.stream().anyMatch(p -> p.weight() != null && p.weight().signum() > 0)))
+            throw error("EMPTY_CONTAINER_CARGO_CONFLICT", "У порожних КТК не может быть физического груза");
+        if (!onlyEmptyContainers) {
+            for (var product : goods) insertProduct(id, product, product.weight() == null ? cargoWeight : product.weight());
         }
+        if (hasEmptyContainer) insertProduct(id, new WaybillProductRequest(emptyCode, BigDecimal.ZERO, null), BigDecimal.ZERO);
         return new CreatedWaybillResponse(id, number);
+    }
+
+    private void insertProduct(UUID waybillId, WaybillProductRequest product, BigDecimal weight) {
+        UUID dangerProductId = new DangerProductResolver(jdbc).resolve(product);
+        jdbc.update("insert into waybill_product (id, waybill_id, etsng_code_id, sign_danger, weight, danger_product_id) values (?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), waybillId, product.etsngCodeId(), product.signDanger(), weight, dangerProductId);
     }
     private UUID reference(String table, String column, String value) {
         return jdbc.queryForObject("insert into " + table + "(id, " + column + ") values (?, ?) on conflict (" + column

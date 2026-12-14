@@ -188,7 +188,9 @@ public class GroupedWaybillStore {
         Map<UUID, List<WaybillProductSummary>> byWaybill = new LinkedHashMap<>();
         jdbcTemplate.query(
                 """
-                select (select coalesce(sum(wc.weight), 0) from waybill_railway_carriage rc join waybill_container_details wc on wc.waybill_railway_carriage_id = rc.id join container c on c.id = wc.container_id where rc.waybill_id = p.waybill_id and wc.net_weight > 0) as product_gross_weight, p.danger_class_id, p.danger_class_name, p.sign_danger, p.danger_product_id, p.danger_product_identifier, p.danger_product_name, p.code_danger_class, p.id, p.etsng_code_id, e.code as etsng_display, p.weight, w.id as waybill_id,
+                select case when p.etsng_code_id = empty_container_etsng_id() then 0 else
+                       (select coalesce(sum(wc.weight), 0) from waybill_railway_carriage rc join waybill_container_details wc on wc.waybill_railway_carriage_id = rc.id where rc.waybill_id = p.waybill_id and wc.net_weight > 0)
+                       end as product_gross_weight, p.danger_class_id, p.danger_class_name, p.sign_danger, p.danger_product_id, p.danger_product_identifier, p.danger_product_name, p.code_danger_class, p.id, p.etsng_code_id, e.code as etsng_display, p.weight, w.id as waybill_id,
                        w.departure_station, w.destination_station, w.payer
                   from waybill_product_details p
                   join waybill_details w on w.id = p.waybill_id
@@ -233,7 +235,11 @@ public class GroupedWaybillStore {
                 join container c on c.id = wc.container_id
                 join waybill_railway_carriage rc on rc.id = wc.waybill_railway_carriage_id
                 join waybill_details w on w.id = rc.waybill_id
-                left join lateral (select * from waybill_product_details wp where wp.waybill_id = w.id order by wp.etsng_code_id, wp.id limit 1) p on wc.net_weight > 0
+                left join lateral (
+                    select wp.etsng_code_id from waybill_product_details wp
+                    where wp.waybill_id = w.id and (wp.etsng_code_id = empty_container_etsng_id()) = (wc.net_weight = 0)
+                    order by wp.etsng_code_id, wp.id limit 1
+                ) p on true
                 left join etsng_code e on e.id = p.etsng_code_id
                 where
                 """ + filter.sql() + " order by w.number, c.code",

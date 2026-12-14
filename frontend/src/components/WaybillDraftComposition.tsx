@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { containerTypeLabel, type DangerProductOption, type ReferenceOption } from '../domain'
-import { netWeight, productRows, selectWaybillContainer, type WaybillCarriageRow, type WaybillContainerRow, type WaybillFormState } from '../waybillForm'
+import { netWeight, onlyEmptyContainers, productRows, selectWaybillContainer, type WaybillCarriageRow, type WaybillContainerRow, type WaybillFormState } from '../waybillForm'
 import { UiInput, UiSelect } from './FormControls'
 import { DisclosureChevron, type CompositionTab } from './WaybillCompositionTable'
 import './WaybillHierarchy.css'
@@ -103,6 +103,7 @@ export function WaybillDraftComposition({ tab, form, onChange, carriages, contai
     if (!rows.length) rows.push(empty('Вагоны не добавлены', 'empty'))
   }
   if (open && tab === 'cargo') {
+    if (onlyEmptyContainers(form)) rows.push(empty('Грузов нет', 'empty'))
     productRows(form).forEach((row, index) => {
       const danger = dangerProducts.find(item => item.id === row.dangerProductId || (!row.dangerProductId && item.identifier === -1))
       rows.push(<tr className="composition-item" key={index}>
@@ -119,7 +120,7 @@ export function WaybillDraftComposition({ tab, form, onChange, carriages, contai
   }
   return <fieldset className="waybill-hierarchy-editor" disabled={disabled} aria-label="Состав создаваемой накладной">
     {tab === 'wagons' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" onClick={addCarriage}>+ Добавить вагон</button></div>}
-    {tab === 'cargo' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" disabled={form.railwayCarriages.reduce((sum, row) => sum + row.containers.length, 0) !== 1} onClick={() => {
+    {tab === 'cargo' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" disabled={onlyEmptyContainers(form) || form.railwayCarriages.reduce((sum, row) => sum + row.containers.length, 0) !== 1} onClick={() => {
       onChange(current => ({ ...current, products: [...productRows(current), { etsngCodeId: '', weight: '' }] }))
       setCollapsed(current => { const next = new Set(current); next.delete('bill'); return next })
     }}>+ Добавить груз</button></div>}

@@ -49,6 +49,10 @@ export function netWeight(row: WaybillContainerRow): string | null {
 export function selectWaybillContainer(row: WaybillContainerRow, option?: ReferenceOption): WaybillContainerRow {
   return { ...row, containerId: option?.id ?? '', tareWeight: option?.tareWeight ?? 0, netWeightValue: undefined }
 }
+export function onlyEmptyContainers(state: WaybillFormState) {
+  const containers = state.railwayCarriages.flatMap(carriage => carriage.containers)
+  return containers.length > 0 && containers.every(row => netWeight(row) === '0.000')
+}
 export function validateWaybillStep(state: WaybillFormState, step: number): string[] {
   const errors: string[] = []
   if (step >= 1) {
@@ -75,7 +79,7 @@ export function validateWaybillStep(state: WaybillFormState, step: number): stri
       else if (netWeight(container) === null) errors.push(`${label}: нетто должно быть от нуля до брутто, с точностью до 0,001 кг`)
     }
   }
-  if (step >= 4) {
+  if (step >= 4 && !onlyEmptyContainers(state)) {
     const products = productRows(state)
     if (!products.length || products.some(p => !p.etsngCodeId)) errors.push('выберите груз по ЕТСНГ для каждой строки накладной')
     if (products.length > 1 && containers.size !== 1) errors.push('Для нескольких грузов в накладной должен быть ровно один КТК')
@@ -88,6 +92,7 @@ export function totalNetWeight(state: WaybillFormState): string {
   return `${grams / 1000n}.${String(grams % 1000n).padStart(3, '0')}`
 }
 export function productRows(state: WaybillFormState) {
+  if (onlyEmptyContainers(state)) return []
   return state.products ?? [{ etsngCodeId: state.etsngCodeId, weight: totalNetWeight(state), signDanger: undefined, dangerProductId: undefined as string | undefined }]
 }
 export const validateWaybillForm = (state: WaybillFormState) => validateWaybillStep(state, 4)

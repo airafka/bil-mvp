@@ -190,6 +190,7 @@ public class ReceivingOrderStore {
                 left join seal_type st on st.id = oc.seal_type_id
                 left join danger_class hc on hc.id = oc.danger_class_id
                 left join receiving_order_container_item item on item.receiving_order_container_id = oc.id
+                    and item.etsng_code_id <> empty_container_etsng_id()
                 left join etsng_code e on e.id = item.etsng_code_id
                 where oc.receiving_order_id = ?
                 order by c.code
@@ -225,7 +226,8 @@ public class ReceivingOrderStore {
             left join client owner on owner.id=wc.owner_container_id
             left join container_owner_current stock on stock.container_id=wc.container_id
             left join lateral (select case when count(distinct dp.danger_class_id)=1 then (array_agg(distinct dp.danger_class_id))[1] end as danger_class_id
-              from waybill_product wp join danger_product dp on dp.id=wp.danger_product_id where wp.waybill_id=w.id) hazard on true
+              from waybill_product wp join danger_product dp on dp.id=wp.danger_product_id
+              where wp.waybill_id=w.id and wp.etsng_code_id <> empty_container_etsng_id()) hazard on wc.net_weight > 0
             left join danger_class hc on hc.id=hazard.danger_class_id
             where r.id=? order by c.code
             """, (rs,n)->container(rs),id);
@@ -362,7 +364,11 @@ public class ReceivingOrderStore {
                   left join seal_type st on st.id = wc.seal_type_id
                   join waybill_railway_carriage wrc on wrc.id = wc.waybill_railway_carriage_id
                   join waybill_details w on w.id = wrc.waybill_id
-                  left join lateral (select * from waybill_product_details wp where wp.waybill_id = w.id order by wp.etsng_code_id, wp.id limit 1) p on wc.net_weight > 0
+                  left join lateral (
+                      select wp.etsng_code_id from waybill_product_details wp
+                      where wp.waybill_id = w.id and wp.etsng_code_id <> empty_container_etsng_id()
+                      order by wp.etsng_code_id, wp.id limit 1
+                  ) p on wc.net_weight > 0
                   left join etsng_code e on e.id = p.etsng_code_id
                  where w.receiving_order_id = ?
                  order by wc.waybill_railway_carriage_id, c.code, wc.id
@@ -400,7 +406,7 @@ public class ReceivingOrderStore {
                   from waybill_product_details p
                   join etsng_code e on e.id = p.etsng_code_id
                   join waybill_details w on w.id = p.waybill_id
-                 where w.receiving_order_id = ?
+                 where w.receiving_order_id = ? and p.etsng_code_id <> empty_container_etsng_id()
                  order by p.waybill_id, p.id
                 """,
                 (org.springframework.jdbc.core.RowCallbackHandler) resultSet -> productsByWaybill

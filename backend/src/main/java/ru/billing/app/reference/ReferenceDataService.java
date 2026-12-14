@@ -200,18 +200,7 @@ public class ReferenceDataService {
     public void validateReferences(CreateOrderRequest request) {
         validateCommonReferences(request);
 
-        if (request.containers() == null) return;
-        request.containers().forEach(container -> {
-            ensureExists("container", container.containerId(), "CONTAINER_NOT_FOUND", "КТК не найден");
-            for (var cargo : container.cargoItems()) {
-                ensureExists(
-                        "etsng_code",
-                        cargo.etsngCodeId(),
-                        "ETSNG_CODE_NOT_FOUND",
-                        "Код ЕТСНГ не найден"
-                );
-            }
-        });
+        values(request.containers()).forEach(this::validateNumberedContainer);
     }
 
     public void validateCommonReferences(CreateOrderRequest request) {
@@ -241,12 +230,16 @@ public class ReferenceDataService {
     private void validateNumberedContainer(OrderContainerRequest container) {
         ensureExists("container", container.containerId(), "CONTAINER_NOT_FOUND", "КТК не найден");
         for (var cargo : container.cargoItems()) {
-            ensureExists(
-                    "etsng_code",
-                    cargo.etsngCodeId(),
-                    "ETSNG_CODE_NOT_FOUND",
-                    "Код ЕТСНГ не найден"
-            );
+            UUID id = cargo.etsngCodeId();
+            Boolean emptyContainerCode = jdbcTemplate.queryForObject(
+                    "select (select id = empty_container_etsng_id() from etsng_code where id = ?)", Boolean.class, id);
+            if (emptyContainerCode == null) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "ETSNG_CODE_NOT_FOUND", "Код ЕТСНГ не найден: " + id);
+            }
+            if (emptyContainerCode) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "EMPTY_CONTAINER_ETSNG_NOT_CARGO",
+                        "Код ЕТСНГ 391498 предназначен для порожнего КТК. Выберите код фактического груза");
+            }
         }
     }
 
@@ -285,7 +278,9 @@ public class ReferenceDataService {
         int limit = normalizedLimit(requestedLimit);
         String search = query == null ? "" : query.trim();
         String sql = "select id, code from " + table
-                + " where lower(code) like lower(?) order by code limit ?";
+                + " where lower(code) like lower(?)"
+                + ("etsng_code".equals(table) ? " and id <> empty_container_etsng_id()" : "")
+                + " order by code limit ?";
 
         return jdbcTemplate.query(
                 sql,

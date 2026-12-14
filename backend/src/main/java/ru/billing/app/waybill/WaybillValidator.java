@@ -9,7 +9,7 @@ import ru.billing.app.error.ApiException;
 
 @Component
 public class WaybillValidator {
-    public CreateWaybillRequest normalizeAndValidate(CreateWaybillRequest request) {
+    public CreateWaybillRequest normalizeAndValidate(CreateWaybillRequest request, UUID emptyCode) {
         if (request.hazardClassId() != null) throw error("WAYBILL_DANGER_PRODUCT_REQUIRED", "Выберите опасный груз вместо прямого класса опасности накладной");
         String payer = request.payer() == null ? "" : request.payer().trim();
         if (payer.isEmpty()) throw error("PAYER_REQUIRED", "Плательщик обязателен");
@@ -36,17 +36,24 @@ public class WaybillValidator {
         for (var carriage : carriages) for (var container : carriage.containers() == null ? List.<WaybillContainerRequest>of() : carriage.containers()) {
             if (container.etsngCodeId() != null) legacyCodes.add(container.etsngCodeId());
         }
+        boolean legacyEmpty = legacyCodes.remove(emptyCode);
         if (legacyCodes.size() > 1) throw error("SINGLE_WAYBILL_CARGO", "Для нескольких грузов используйте список products");
         var products = request.products() == null ? new java.util.ArrayList<WaybillProductRequest>() : new java.util.ArrayList<>(request.products());
         if (products.isEmpty() && !legacyCodes.isEmpty()) products.add(new WaybillProductRequest(legacyCodes.iterator().next(), null, request.hazardClassId()));
-        if (!legacyCodes.isEmpty() && request.products() != null && (products.size() != 1 || !products.getFirst().etsngCodeId().equals(legacyCodes.iterator().next()))) throw error("CONFLICTING_WAYBILL_PRODUCTS", "Груз в старом формате не совпадает со списком products");
-        if (products.isEmpty()) throw error("WAYBILL_PRODUCTS_REQUIRED", "Накладная должна содержать хотя бы один груз, в том числе при порожних КТК");
-        if (products.size() > 1 && seenContainers.size() != 1) throw error("MULTIPLE_PRODUCTS_SINGLE_CONTAINER", "Для нескольких грузов в накладной должен быть ровно один КТК");
         for (var product : products) {
             if (product == null || product.etsngCodeId() == null) throw error("ETSNG_CODE_REQUIRED", "Выберите груз по ЕТСНГ");
-            if (products.size() > 1 && product.weight() == null) throw error("PRODUCT_WEIGHT_REQUIRED", "Укажите массу каждого груза");
             if (product.weight() != null && (product.weight().signum() < 0 || product.weight().scale() > 3 || product.weight().precision() - product.weight().scale() > 13)) throw error("INVALID_PRODUCT_WEIGHT", "Масса груза должна быть неотрицательной, с точностью до 0,001 кг");
+            if (emptyCode.equals(product.etsngCodeId()) && product.weight() != null && product.weight().signum() > 0) {
+                throw error("EMPTY_CONTAINER_ETSNG_CONFLICT", "Масса позиции ЕТСНГ 391498 должна быть нулевой");
+            }
         }
+        var goods = products.stream().filter(p -> !p.etsngCodeId().equals(emptyCode)).toList();
+        if (!legacyCodes.isEmpty() && request.products() != null && (goods.size() != 1 || !legacyCodes.contains(goods.getFirst().etsngCodeId())))
+            throw error("CONFLICTING_WAYBILL_PRODUCTS", "Груз в старом формате не совпадает со списком products");
+        if (legacyEmpty && goods.size() == products.size()) products.add(new WaybillProductRequest(emptyCode, null, null));
+        if (products.isEmpty() && seenContainers.isEmpty()) throw error("WAYBILL_PRODUCTS_REQUIRED", "Выберите груз по ЕТСНГ");
+        if (goods.size() > 1 && seenContainers.size() != 1) throw error("MULTIPLE_PRODUCTS_SINGLE_CONTAINER", "Для нескольких грузов в накладной должен быть ровно один КТК");
+        if (goods.size() > 1 && goods.stream().anyMatch(p -> p.weight() == null)) throw error("PRODUCT_WEIGHT_REQUIRED", "Укажите массу каждого груза");
         return new CreateWaybillRequest(request.receivingOrderId(), request.departureStation(), request.destinationStation(), payer, null, null,
                 carriages.stream().map(c -> new WaybillRailwayCarriageRequest(c.railwayCarriageId(),
                         c.containers() == null ? List.of() : List.copyOf(c.containers()))).toList(), List.copyOf(products),

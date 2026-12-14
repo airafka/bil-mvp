@@ -57,10 +57,11 @@ describe('waybill masses', () => {
     expect(payload.products[0].etsngCodeId).toBe('cargo-1')
     expect(payload.railwayCarriages[0].containers.every(item => !('etsngCodeId' in item))).toBe(true)
   })
-  it('preserves the mandatory cargo after every KTK becomes empty', () => {
+  it('sends no physical cargo after every KTK becomes empty', () => {
     const empty = { ...state, railwayCarriages: [{ ...state.railwayCarriages[0], containers: [{ ...row, grossWeight: '3200' }] }] }
-    expect(buildWaybillPayload(empty).products).toEqual([{ etsngCodeId: 'cargo-1', weight: '0.000' }])
-    expect(validateWaybillStep(empty, 4)).toEqual([])
+    expect(buildWaybillPayload(empty).products).toEqual([])
+    expect(validateWaybillStep({ ...empty, etsngCodeId: '' }, 4)).toEqual([])
+    expect(validateWaybillStep({ ...empty, railwayCarriages: [], etsngCodeId: '' }, 4)).not.toEqual([])
   })
   it('loads tare from the selected reference', () => {
     expect(selectWaybillContainer(row, { id: 'other', name: 'Other', tareWeight: 3400 }).tareWeight).toBe(3400)

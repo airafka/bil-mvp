@@ -54,7 +54,7 @@ public class ContainerStorageController {
         left join service_order eo on eo.id=e.order_id and e.order_type='SERVICE_ORDER'
         left join receiving_order_container rr on rr.receiving_order_id=r.id and rr.container_id=p.container_id and r.transport_type='VEHICLE'
         left join lateral (
-          select wc.owner_container_id,wr.waybill_id
+          select wc.owner_container_id,wc.net_weight,wr.waybill_id
           from waybill w join waybill_railway_carriage wr on wr.waybill_id=w.id
           join waybill_container wc on wc.waybill_railway_carriage_id=wr.id
           where w.receiving_order_id=r.id and wc.container_id=p.container_id and r.transport_type='RAILWAY'
@@ -73,14 +73,17 @@ public class ContainerStorageController {
         left join lateral (
           select string_agg(distinct ec.code,'; ' order by ec.code) cargo_name
           from (
-            select i.etsng_code_id from receiving_order_container_item i where i.receiving_order_container_id=rr.id
-            union select wp.etsng_code_id from waybill_product wp where wp.waybill_id=rail.waybill_id
+            select i.etsng_code_id from receiving_order_container_item i
+            where i.receiving_order_container_id=rr.id and not rr.empty
+            union select wp.etsng_code_id from waybill_product wp
+            where wp.waybill_id=rail.waybill_id and rail.net_weight > 0
           ) products join etsng_code ec on ec.id=products.etsng_code_id
+          where ec.id <> empty_container_etsng_id()
         ) incoming on true
         left join lateral (
           select string_agg(distinct ec.code,'; ' order by ec.code) cargo_name
           from shipping_order_container_item i join etsng_code ec on ec.id=i.etsng_code_id
-          where i.shipping_order_container_id=sr.id
+          where i.shipping_order_container_id=sr.id and not sr.empty and ec.id <> empty_container_etsng_id()
         ) outgoing on true
         """;
     private static String reportQuery(Filter filter) {
