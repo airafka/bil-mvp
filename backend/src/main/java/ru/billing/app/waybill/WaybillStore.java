@@ -43,8 +43,7 @@ public class WaybillStore {
                 jdbc.update("insert into waybill_container (id, waybill_railway_carriage_id, container_id, weight, net_weight, owner) values (?, ?, ?, ?, ?, ?)",
                         containerRowId, carriageId, container.containerId(), container.grossWeight(), net, owner);
                 for (WaybillZpu seal : seals(container)) {
-                    jdbc.update("insert into waybill_zpu(id, waybill_container_id, zpu, zpu_type) values (?, ?, ?, ?)",
-                            UUID.randomUUID(), containerRowId, seal.zpu(), seal.zpuType());
+                    ZpuStore.WAYBILL.add(jdbc, containerRowId, seal);
                 }
             }
         }
@@ -64,11 +63,7 @@ public class WaybillStore {
 
     private List<WaybillZpu> seals(WaybillContainerRequest container) {
         if (container.zpu() != null) return container.zpu();
-        if (container.sealNumbers() == null) return List.of();
-        // Older clients send a delimited list of numbers and a single reference.
-        String type = container.sealTypeId() == null ? null : jdbc.queryForObject(
-                "select code from seal_type where id = ?", String.class, container.sealTypeId());
-        return WaybillZpu.fromLegacy(container.sealNumbers(), type);
+        return WaybillZpu.fromLegacy(container.sealNumbers(), container.sealTypeId());
     }
 
     private void insertProduct(UUID waybillId, WaybillProductRequest product, BigDecimal weight) {

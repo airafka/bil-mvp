@@ -93,7 +93,7 @@ export function WaybillDraftComposition({ tab, form, onChange, carriages, contai
           <td><UiInput aria-label={`Масса брутто ${label}`} inputMode="decimal" value={row.grossWeight} onChange={e => updateContainer(wagon.key, index, { grossWeight: e.target.value })} /></td>
           <td><UiInput aria-label={`Масса нетто ${label}`} inputMode="decimal" value={row.netWeightValue ?? netWeight(row) ?? ''} onChange={e => updateContainer(wagon.key, index, { netWeightValue: e.target.value })} /></td>
           <td>{mass(option?.loadCapacity)}</td>
-          <td colSpan={2}><SealEditor label={label} seals={row.zpu} typeList={groupId + '-seal-types'}
+          <td colSpan={2}><SealEditor label={label} seals={row.zpu} sealTypes={sealTypes}
             onChange={zpu => updateContainer(wagon.key, index, { zpu })} /></td>
           <td className="registry-actions"><button type="button" className="row-clear-button" aria-label={`Удалить ${label}`} onClick={() => updateCarriage(wagon.key, item => ({ ...item, containers: item.containers.filter((_, i) => i !== index) }))}>×</button></td>
         </tr>)
@@ -118,9 +118,6 @@ export function WaybillDraftComposition({ tab, form, onChange, carriages, contai
     })
   }
   return <fieldset className="waybill-hierarchy-editor" disabled={disabled} aria-label="Состав создаваемой накладной">
-    {tab === 'containers' && <datalist id={groupId + '-seal-types'}>
-      {sealTypes.map(item => <option key={item.id} value={item.name} />)}
-    </datalist>}
     {tab === 'wagons' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" onClick={addCarriage}>+ Добавить вагон</button></div>}
     {tab === 'cargo' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" disabled={onlyEmptyContainers(form) || form.railwayCarriages.reduce((sum, row) => sum + row.containers.length, 0) !== 1} onClick={() => {
       onChange(current => ({ ...current, products: [...productRows(current), { etsngCodeId: '', weight: '' }] }))

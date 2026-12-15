@@ -18,7 +18,17 @@ import type { CreateOrderPayload } from './orderForm'
 import type { RouteType, RouteSummary, RouteOrder, RouteDetails, CreateRoutePayload } from './routes'
 import type { CreateWaybillPayload } from './waybillForm'
 export function getReferenceOptions(resource: 'clients' | 'containers' | 'etsng-codes' | 'railway-carriages' | 'seal-types' | 'hazard-classes' | 'danger-products' | 'railway-carriage-models' | 'railway-carriage-kinds', query = '') {
-  return request<ReferenceOption[]>(`/api/references/${resource}?limit=100&q=${encodeURIComponent(query)}`)
+  const limit = resource === 'seal-types' ? '' : 'limit=100&'
+  return request<ReferenceOption[]>(`/api/references/${resource}?${limit}q=${encodeURIComponent(query)}`)
+}
+
+export function saveSealType(id: string | undefined, code: string) {
+  return request<ReferenceOption>(id ? '/api/references/seal-types/' + id : '/api/references/seal-types',
+    { method: id ? 'PUT' : 'POST', body: JSON.stringify({ code }) })
+}
+
+export function deleteSealType(id: string) {
+  return request<void>('/api/references/seal-types/' + id, { method: 'DELETE' })
 }
 
 export function getTerminalAreas() {

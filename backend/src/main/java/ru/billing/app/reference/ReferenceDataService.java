@@ -3,6 +3,8 @@ package ru.billing.app.reference;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -30,7 +32,49 @@ public class ReferenceDataService {
         this.orderScenarioPolicy = orderScenarioPolicy;
     }
 
-    public List<ReferenceOption> findSealTypes(String query, Integer limit) { return find("seal_type", query, limit); }
+    public record SealTypeOption(UUID id, String name, String code, boolean generatorDefault) {}
+
+    private static final org.springframework.jdbc.core.RowMapper<SealTypeOption> SEAL_TYPE_ROW =
+            (rs, n) -> new SealTypeOption(rs.getObject("id", UUID.class), rs.getString("code"),
+                    rs.getString("code"), rs.getBoolean("is_generator_default"));
+
+    public List<SealTypeOption> findSealTypes(String query, Integer limit) {
+        // Every selector needs the complete catalog, including older imported types.
+        return jdbcTemplate.query("""
+                select id, code, is_generator_default from seal_type
+                where lower(code) like lower(?) order by code limit ?::int
+                """, SEAL_TYPE_ROW, "%" + (query == null ? "" : query.strip()) + "%",
+                limit == null ? null : normalizedLimit(limit));
+    }
+
+    public SealTypeOption saveSealType(UUID id, String value) {
+        String code = value == null ? "" : value.strip();
+        if (code.isEmpty() || code.length() > 255)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SEAL_TYPE", "Введите наименование типа ЗПУ от 1 до 255 символов");
+        try {
+            if (id == null) {
+                return jdbcTemplate.queryForObject("insert into seal_type(id, code) values (?, ?) returning id, code, is_generator_default",
+                        SEAL_TYPE_ROW, UUID.randomUUID(), code);
+            }
+            var updated = jdbcTemplate.query("update seal_type set code = ? where id = ? returning id, code, is_generator_default",
+                    SEAL_TYPE_ROW, code, id);
+            if (updated.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "SEAL_TYPE_NOT_FOUND", "Тип ЗПУ не найден");
+            return updated.getFirst();
+        } catch (DuplicateKeyException duplicate) {
+            throw new ApiException(HttpStatus.CONFLICT, "SEAL_TYPE_EXISTS", "Такой тип ЗПУ уже есть в справочнике");
+        }
+    }
+
+    public void deleteSealType(UUID id) {
+        try {
+            if (jdbcTemplate.update("delete from seal_type where id = ? and not is_generator_default", id) == 1) return;
+        } catch (DataIntegrityViolationException referenced) {
+            throw new ApiException(HttpStatus.CONFLICT, "SEAL_TYPE_IN_USE", "Тип ЗПУ используется в документах. Удаление невозможно.");
+        }
+        ensureExists("seal_type", id, "SEAL_TYPE_NOT_FOUND", "Тип ЗПУ не найден");
+        throw new ApiException(HttpStatus.CONFLICT, "SEAL_TYPE_IN_USE", "Тип ЗПУ используется генератором накладных. Удаление невозможно.");
+    }
+
     public List<ReferenceOption> findHazardClasses(String query, Integer limit) { return find("danger_class", query, limit); }
 
     public List<DangerProductOption> findDangerProducts(String query, Integer limit) {

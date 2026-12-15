@@ -9,6 +9,7 @@ const navigationGroups = [
   { title: 'Справочники', icon: 'list', items: [
     { path: '/railway-carriages', title: 'Вагоны', icon: 'list' },
     { path: '/containers', title: 'КТК', icon: 'list' },
+    { path: '/seal-types', title: 'Типы ЗПУ', icon: 'list' },
     { path: '/transport-carriers', title: 'Перевозчики / экспедиторы', icon: 'list' },
     { path: '/transport-drivers', title: 'Водители-экспедиторы', icon: 'list' },
     { path: '/transport-vehicles', title: 'Транспортные средства', icon: 'list' },

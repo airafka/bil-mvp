@@ -2,6 +2,7 @@
 const modules: Record<string, () => Promise<unknown>> = {
   '/railway-carriages': () => import('./pages/RailwayCarriageRegistryPage'),
   '/containers': () => import('./pages/ContainerRegistryPage'),
+  '/seal-types': () => import('./pages/SealTypeCatalogPage'),
   '/transport-carriers': () => import('./pages/TransportCatalogPages'),
   '/transport-drivers': () => import('./pages/TransportCatalogPages'),
   '/transport-vehicles': () => import('./pages/TransportCatalogPages'),

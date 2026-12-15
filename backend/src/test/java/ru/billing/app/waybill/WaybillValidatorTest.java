@@ -76,7 +76,7 @@ class WaybillValidatorTest {
         var weight = new BigDecimal("3200");
         var typeId = UUID.randomUUID();
         assertError(request(new WaybillContainerRequest(containerId, weight, null, null, "001", typeId,
-                null, null, List.of(new WaybillZpu("002", "Другой тип")))), "WAYBILL_ZPU_CONFLICT");
+                null, null, List.of(new WaybillZpu("002", UUID.randomUUID())))), "WAYBILL_ZPU_CONFLICT");
         assertError(request(new WaybillContainerRequest(containerId, weight, null, null, " , ; ", typeId)),
                 "SEAL_NUMBERS_REQUIRED");
     }

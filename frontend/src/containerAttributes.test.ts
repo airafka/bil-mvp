@@ -12,7 +12,7 @@ describe('Container attributes', () => {
     expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('sealNumbers', '0001, 0023')
   })
   it('ships individual seals only by rail and excludes legacy seal fields from that payload', () => {
-    const zpu = [{ zpu: '0001', zpuType: 'закрутка' }, { zpu: '0002', zpuType: 'Иностранное ЗПУ' }]
+    const zpu = [{ zpu: '0001', sealTypeId: 'type-a' }, { zpu: '0002', sealTypeId: 'type-b' }]
     const container = { id: 'c', name: 'KTK', empty: true, etsngCodeId: '', weight: '', zpu, sealNumbers: 'old', sealTypeId: 'old' }
     const form = { ...initialOrderFormState, transportType: 'RAILWAY' as const,
       railwayCarriages: [{ key: 1, railwayCarriageId: 'w', containers: [container] }] }
@@ -27,8 +27,8 @@ describe('Container attributes', () => {
   it('keeps distinct attributes per waybill container and the common cargo', () => {
     const form = { ...initialWaybillFormState, etsngCodeId: 'cargo', railwayCarriages: [{ key: 1, railwayCarriageId: 'w', containers: [
       { containerId: 'c1', grossWeight: '5000', tareWeight: 3200, owner: 'Владелец из накладной', zpu: [
-        { zpu: '  001  ', zpuType: ' закрутка ' }, { zpu: '002', zpuType: 'Иностранное ЗПУ' },
-        { zpu: '003', zpuType: ' ' }, { zpu: ' ', zpuType: null },
+        { zpu: '  001  ', sealTypeId: 'type-a', zpuType: 'закрутка' }, { zpu: '002', sealTypeId: 'type-b' },
+        { zpu: '003', sealTypeId: '' }, { zpu: ' ', sealTypeId: null },
       ] },
       { containerId: 'c2', grossWeight: '3200', tareWeight: 3200, owner: 'Произвольное название' },
     ] }] }
@@ -36,14 +36,14 @@ describe('Container attributes', () => {
     expect(result.products[0].etsngCodeId).toBe('cargo')
     expect(result.railwayCarriages[0].containers).toEqual([
       { containerId: 'c1', grossWeight: '5000', netWeight: '1800.000', owner: 'Владелец из накладной', zpu: [
-        { zpu: '001', zpuType: 'закрутка' }, { zpu: '002', zpuType: 'Иностранное ЗПУ' }, { zpu: '003', zpuType: null },
+        { zpu: '001', sealTypeId: 'type-a' }, { zpu: '002', sealTypeId: 'type-b' }, { zpu: '003', sealTypeId: null },
       ] },
       { containerId: 'c2', grossWeight: '3200', netWeight: '0.000', owner: 'Произвольное название' },
     ])
   })
   it('requires a number for every entered seal type', () => {
     const form = { ...initialWaybillFormState, railwayCarriages: [{ key: 1, railwayCarriageId: 'w', containers: [
-      { containerId: 'c', grossWeight: '5000', tareWeight: 3200, zpu: [{ zpu: '001', zpuType: null }, { zpu: ' ', zpuType: 'закрутка' }] },
+      { containerId: 'c', grossWeight: '5000', tareWeight: 3200, zpu: [{ zpu: '001', sealTypeId: null }, { zpu: ' ', sealTypeId: 'type-a' }] },
     ] }] }
     expect(validateWaybillStep(form, 3)).toContain('КТК 1 вагона 1: укажите номер ЗПУ в строке 2')
   })

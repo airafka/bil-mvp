@@ -11,6 +11,7 @@ const labels = {
   container_owner_history: 'История КТК',
   inbound_event: 'Входящие события TOS', inbound_event_config: 'Обработчики событий TOS',
   railway_carriage_owner: 'Регистр вагонов', railway_carriage_owner_history: 'Складские операции вагонов',
+  seal_type: 'Типы ЗПУ', waybill_zpu: 'ЗПУ КТК накладной',
   shipping_order_container_zpu: 'ЗПУ КТК ЖД-вывоза',
   shipping_order_container_qty: 'Плановые группы КТК вывоза',
   container_storage_period: 'Периоды хранения', container_stock_reservation: 'Резервы КТК',

@@ -39,6 +39,7 @@
 | --- | --- |
 | Поставка, вывоз, смена собственника | `/receiving-orders`, `/shipping-orders`, `/service-orders` |
 | Рейсы | `/routes` |
+| Типы ЗПУ | `/seal-types` |
 | Регистр КТК и история | `/container-owners`, `/container-owners/{containerId}/history` |
 | Хранение КТК | `/container-storage` |
 | Вагоны, КТК и карточка КТК | `/railway-carriages`, `/containers`, `/containers/{containerId}` |

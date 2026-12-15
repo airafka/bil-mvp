@@ -1,8 +1,17 @@
 package ru.billing.app.reference;
 
 import java.util.List;
+import java.util.UUID;
+import ru.billing.app.reference.ReferenceDataService.SealTypeOption;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,8 +27,27 @@ public class ReferenceDataController {
     }
 
     @GetMapping("/seal-types")
-    public List<ReferenceOption> sealTypes(@RequestParam(required = false) String q, @RequestParam(required = false) Integer limit) {
+    public List<SealTypeOption> sealTypes(@RequestParam(required = false) String q, @RequestParam(required = false) Integer limit) {
         return referenceDataService.findSealTypes(q, limit);
+    }
+
+    public record SealTypeInput(String code) {}
+
+    @PostMapping("/seal-types")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SealTypeOption createSealType(@RequestBody SealTypeInput input) {
+        return referenceDataService.saveSealType(null, input.code());
+    }
+
+    @PutMapping("/seal-types/{id}")
+    public SealTypeOption renameSealType(@PathVariable UUID id, @RequestBody SealTypeInput input) {
+        return referenceDataService.saveSealType(id, input.code());
+    }
+
+    @DeleteMapping("/seal-types/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSealType(@PathVariable UUID id) {
+        referenceDataService.deleteSealType(id);
     }
 
     @GetMapping("/hazard-classes")

@@ -13,6 +13,7 @@ const RouteRegistryPage = lazy(() => import('./pages/RoutePages').then(module =>
 const RouteCreatePage = lazy(() => import('./pages/RoutePages').then(module => ({ default: module.RouteCreatePage })))
 const RouteViewPage = lazy(() => import('./pages/RoutePages').then(module => ({ default: module.RouteViewPage })))
 const RailwayCarriageRegistryPage = lazy(() => import('./pages/RailwayCarriageRegistryPage').then(module => ({ default: module.RailwayCarriageRegistryPage })))
+const SealTypeCatalogPage = lazy(() => import('./pages/SealTypeCatalogPage'))
 const ContainerCardPage = lazy(() => import('./pages/ContainerCardPage'))
 const ContainerRegistryPage = lazy(() => import('./pages/ContainerRegistryPage').then(module => ({ default: module.ContainerRegistryPage })))
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router'
@@ -36,6 +37,7 @@ function App() {
         <Suspense fallback={<div className="view-loading" role="status">Загружаем раздел…</div>}><Routes>
           <Route path="/ui-kit" element={<UiKitPage />} />
           <Route path="/" element={<Navigate to="/receiving-orders" replace />} />
+          <Route path="/seal-types" element={<SealTypeCatalogPage />} />
           <Route path="/container-storage" element={<ContainerStoragePage />} />
           <Route path="/container-owners" element={<ContainerStockPage />} />
           <Route path="/container-owners/:containerId/history" element={<ContainerHistoryPage />} />

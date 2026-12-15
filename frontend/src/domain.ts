@@ -3,6 +3,7 @@ export type OrderKind = 'receiving' | 'shipping'
 export type ReferenceOption = {
   id: string
   name: string
+  generatorDefault?: boolean
   type?: ContainerType | null
   loadCapacity?: number | null
   tareWeight?: number
@@ -167,7 +168,7 @@ export type OrderCargoDetails = {
   weight: number
 }
 
-export type WaybillZpu = { zpu: string; zpuType?: string | null }
+export type WaybillZpu = { zpu: string; sealTypeId?: string | null; zpuType?: string | null }
 
 export type ReceivingContainerAttributes = {
   zpu?: WaybillZpu[]

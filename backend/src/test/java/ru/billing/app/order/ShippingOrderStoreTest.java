@@ -20,15 +20,17 @@ import ru.billing.app.waybill.WaybillZpu;
 class ShippingOrderStoreTest {
 
     @Test
-    void railwaySealsBelongToTheOrderContainerAndKeepIndependentTextTypes() {
+    void railwaySealsBelongToTheOrderContainerAndKeepIndependentTypeReferences() {
         var jdbc = mock(JdbcTemplate.class);
         var store = new ShippingOrderStore(jdbc);
-        var seals = List.of(new WaybillZpu("001", "закрутка"), new WaybillZpu("002", "Тип без справочника"));
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        when(jdbc.update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), any(UUID.class), anyString(), any(UUID.class))).thenReturn(1);
+        var seals = List.of(new WaybillZpu("001", first), new WaybillZpu("002", second));
         var container = new OrderContainerRequest(UUID.randomUUID(), true, null, null, null, null, null, List.of(), seals);
         UUID row = store.insertContainer(UUID.randomUUID(), UUID.randomUUID(), container);
 
-        verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("001"), eq("закрутка"));
-        verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("002"), eq("Тип без справочника"));
+        verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("001"), eq(first));
+        verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("002"), eq(second));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.insertContainer(UUID.randomUUID(), null, container))
                 .isInstanceOf(ru.billing.app.error.ApiException.class)
                 .extracting(e -> ((ru.billing.app.error.ApiException)e).getCode()).isEqualTo("ZPU_RAILWAY_SHIPPING_ONLY");

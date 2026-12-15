@@ -17,10 +17,12 @@ it('keeps the shipping owner read-only while seal and danger fields are editable
 })
 it('edits individual rail shipment seals and renders matching types in read mode', () => {
   const rows = [{ key: '1', containerId: '1', name: 'ABCD', empty: false,
-    zpu: [{ zpu: '0001', zpuType: 'закрутка' }, { zpu: '0002', zpuType: 'Другая пломба' }] }]
+    zpu: [{ zpu: '0001', sealTypeId: 'a', zpuType: 'закрутка' }, { zpu: '0002', sealTypeId: 'b', zpuType: 'Другая пломба' }] }]
   const edit = renderToStaticMarkup(<OrderContainerTable railwayShipping ownerReadOnly rows={rows} onChange={() => {}} />)
   expect(edit).toContain('Номер ЗПУ 2 — ABCD')
-  expect(edit).toContain('Тип ЗПУ 2 — ABCD')
+  expect(edit).toMatch(/<select[^>]*aria-label="Тип ЗПУ 2 — ABCD"/)
+  expect(edit).toContain('value="b" selected="">Другая пломба')
+  expect(edit).not.toContain('<datalist')
   expect(edit).toContain('Добавить ЗПУ — ABCD')
   expect(edit).not.toContain('Номера ЗПУ — ABCD')
   const view = renderToStaticMarkup(<OrderContainerTable railwayShipping ownerReadOnly rows={rows} />)
