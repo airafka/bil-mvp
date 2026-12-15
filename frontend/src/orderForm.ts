@@ -1,3 +1,4 @@
+import { validateZpu, zpuPayload } from './containerZpu'
 import { businessDateTimeToInstant } from './applicationClock'
 import type {
   ReferenceOption,
@@ -131,6 +132,7 @@ export type CreateOrderPayload = {
   railwayCarriages: Array<{
     railwayCarriageId: string
     containers: Array<{
+      zpu?: import('./domain').WaybillZpu[]
       containerId: string
       empty: boolean
       cargo: null | {
@@ -309,7 +311,7 @@ export function buildPayload(
     transportType: state.transportType,
     fillingType: isUnnumberedVehicleShipping ? 'NONE_CONTAINER' : 'ALL',
     containers: (state.transportType === 'VEHICLE' && !isUnnumberedVehicleShipping)
-      ? state.containers.map(containerPayload)
+      ? state.containers.map(container => containerPayload(container))
       : [],
     waybillIds: state.transportType === 'RAILWAY' && kind === 'receiving'
       ? state.waybills.map((waybill) => waybill.id)
@@ -317,7 +319,7 @@ export function buildPayload(
     railwayCarriages: state.transportType === 'RAILWAY' && kind === 'shipping'
       ? state.railwayCarriages.map((carriage) => ({
           railwayCarriageId: carriage.railwayCarriageId,
-          containers: carriage.containers.map(containerPayload),
+          containers: carriage.containers.map(container => containerPayload(container, true)),
         }))
       : [],
     containerQuantities: isUnnumberedVehicleShipping
@@ -336,12 +338,14 @@ export function buildPayload(
 
 
 
-export function containerPayload(container: SelectedContainer) {
+export function containerPayload(container: SelectedContainer, railwayShipping = false): CreateOrderPayload['containers'][number] {
   return {
     containerId: container.id,
     ...(container.ownerClientId ? { ownerClientId: container.ownerClientId } : {}),
-    ...(container.sealNumbers?.trim() ? { sealNumbers: container.sealNumbers.trim() } : {}),
-    ...(container.sealTypeId ? { sealTypeId: container.sealTypeId } : {}),
+    ...(railwayShipping ? container.zpu && { zpu: zpuPayload(container.zpu) } : {
+      ...(container.sealNumbers?.trim() ? { sealNumbers: container.sealNumbers.trim() } : {}),
+      ...(container.sealTypeId ? { sealTypeId: container.sealTypeId } : {}),
+    }),
     ...(container.hazardClassId ? { hazardClassId: container.hazardClassId } : {}),
     ...(container.cargoItems !== undefined ? { cargoItems: container.empty ? [] : container.cargoItems.map(item => ({
       etsngCodeId: item.etsngCodeId, weight: Number(item.weight.replace(',', '.')),
@@ -412,6 +416,7 @@ function validateShippingRailwayContainers(state: OrderFormState, errors: string
         errors.push(`Выберите КТК ${containerIndex + 1} на вагоне ${carriageIndex + 1}`)
         return
       }
+      validateZpu(container.zpu, `КТК ${container.name}`, errors)
       if (containerIds.has(container.id)) errors.push(`КТК ${container.name} уже выбран на другом вагоне`)
       containerIds.add(container.id)
     })

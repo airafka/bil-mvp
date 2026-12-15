@@ -1,3 +1,4 @@
+import { validateZpu, zpuPayload } from '../containerZpu'
 import { Notification } from '../components/Notification'
 import { RailwayReceivingHierarchy } from '../components/RailwayReceivingHierarchy'
 import { AddedContainerCargo } from '../components/AddedContainerCargo'
@@ -168,7 +169,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
     const keys=pending.map(row=>row.key)
     const allRows=[...rows.map(row=>({...(editing&&canEditContainers?containerDraft.find(c=>c.containerId===row.containerId)??row:row),key:row.containerId,name:row.containerName})),
       ...pending.map(row=>({...row.container,key:row.key,containerId:row.container.id}))]
-    return <><OrderContainerTable defaultOwnerId={config.kind==='receiving'?defaultOwnerDraft||order?.defaultContainerOwnerId||undefined:undefined} ownerReadOnly={config.kind==='shipping'} ownerRefreshKey={config.kind==='shipping'&&order?.status==='DRAFT'?clock.date+':'+clock.version:undefined} key={editing?'edit':'view'}
+    return <><OrderContainerTable railwayShipping={isRailwayShipping} defaultOwnerId={config.kind==='receiving'?defaultOwnerDraft||order?.defaultContainerOwnerId||undefined:undefined} ownerReadOnly={config.kind==='shipping'} ownerRefreshKey={config.kind==='shipping'&&order?.status==='DRAFT'?clock.date+':'+clock.version:undefined} key={editing?'edit':'view'}
       rows={allRows} options={containerOptions} selectableKeys={keys} removableKeys={keys} allowEmptyEdit={!!adding} addDisabled={additionReferencesLoading}
       selectedIds={[...numberedContainers.map(c=>c.containerId),...containerAdditions.map(row=>row.container.id)]}
       onAdd={adding?()=>setContainerAdditions(current=>[...current,{key:'new:'+crypto.randomUUID(),railwayCarriageId,container:{id:'',name:'',empty:false,etsngCodeId:'',weight:''}}]):undefined}
@@ -199,11 +200,22 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
     setSaving(true)
     setSaveError('')
     try {
+      if (isRailwayShipping) {
+        const errors: string[] = []
+        containerDraft.forEach(row => validateZpu(row.zpu, `КТК ${row.containerName}`, errors))
+        if (errors.length) throw new Error(errors.join('. '))
+      }
       const additions=containerAdditionsPayload(containerAdditions,numberedContainers.map(c=>c.containerId))
       if (canEditMetadata || (canEditContainers && containerDraft.length) || canEditDefaultOwner || additions.length) {
         const updated = await updateOrderContainerAttributes(config.apiPath, order.id, containerDraft.map(row => ({
-          containerId: row.containerId, ownerClientId: row.ownerClientId || null, sealNumbers: isRailwayReceiving ? null : row.sealNumbers?.trim() || null,
-          sealTypeId: isRailwayReceiving ? null : row.sealTypeId || null, hazardClassId: isRailwayReceiving ? null : row.hazardClassId || null,
+          containerId: row.containerId, ownerClientId: row.ownerClientId || null,
+          ...(isRailwayShipping ? {
+            ...(row.zpu !== numberedContainers.find(c => c.containerId === row.containerId)?.zpu && { zpu: zpuPayload(row.zpu ?? []) }),
+          } : {
+            sealNumbers: isRailwayReceiving ? null : row.sealNumbers?.trim() || null,
+            sealTypeId: isRailwayReceiving ? null : row.sealTypeId || null,
+          }),
+          hazardClassId: isRailwayReceiving ? null : row.hazardClassId || null,
         })), canEditDefaultOwner ? defaultOwnerDraft : undefined, additions, canEditMetadata ? {
           plannedAt: plannedAtDraft ? businessDateTimeToInstant(plannedAtDraft, plannedAt) : null,
           consignor: consignorDraft.trim() || null, consignee: consigneeDraft.trim() || null,

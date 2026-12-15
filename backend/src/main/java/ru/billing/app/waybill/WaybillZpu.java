@@ -19,6 +19,12 @@ public record WaybillZpu(
         zpuType = zpuType == null || zpuType.isBlank() ? null : zpuType.strip();
     }
 
+    public static List<WaybillZpu> fromLegacy(String numbers, String type) {
+        if (numbers == null) return List.of();
+        return java.util.Arrays.stream(numbers.split("[,;\\r\\n]+"))
+                .filter(number -> !number.isBlank()).map(number -> new WaybillZpu(number, type)).toList();
+    }
+
     public static List<WaybillZpu> read(ResultSet row) throws SQLException {
         return List.of(JSON.readValue(row.getString("zpu"), WaybillZpu[].class));
     }

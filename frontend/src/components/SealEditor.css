@@ -1,0 +1,7 @@
+.waybill-seals { display: grid; justify-items: start; gap: 6px; }
+.waybill-seal-row { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px; align-items: center; gap: 8px; }
+.waybill-seal-row .row-clear-button { width: 24px; }
+.waybill-seals .secondary-button { padding: 3px 8px; min-height: 24px; }
+.order-container-table.railway-shipping-seals { min-width: 1240px; }
+.railway-shipping-seals .container-col-seal { width: 196px; }
+.railway-shipping-seals .waybill-seal-row .ui-control { min-width: 0; }

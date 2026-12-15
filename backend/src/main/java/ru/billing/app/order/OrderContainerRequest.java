@@ -1,6 +1,7 @@
 package ru.billing.app.order;
 
 import ru.billing.app.reference.EntityReference;
+import ru.billing.app.waybill.WaybillZpu;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -25,12 +26,17 @@ public record OrderContainerRequest(
         String sealNumbers,
         @JsonAlias("sealType") @JsonDeserialize(converter = EntityReference.Id.class) UUID sealTypeId,
         @JsonAlias("dangerClass") @JsonDeserialize(converter = EntityReference.Id.class) UUID hazardClassId,
-        java.util.List<@Valid CargoRequest> cargoItems
+        java.util.List<@Valid CargoRequest> cargoItems,
+        java.util.List<@NotNull @Valid WaybillZpu> zpu
 ) {
     public OrderContainerRequest {
         sealNumbers = sealNumbers == null || sealNumbers.isBlank() ? null : sealNumbers.trim();
         cargoItems = cargoItems == null ? (cargo == null ? java.util.List.of() : java.util.List.of(cargo)) : java.util.List.copyOf(cargoItems);
         if (cargo == null && !cargoItems.isEmpty()) cargo = cargoItems.getFirst();
+    }
+    public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo, UUID ownerClientId,
+            String sealNumbers, UUID sealTypeId, UUID hazardClassId, java.util.List<CargoRequest> cargoItems) {
+        this(containerId, empty, cargo, ownerClientId, sealNumbers, sealTypeId, hazardClassId, cargoItems, null);
     }
     public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo, UUID ownerClientId,
             String sealNumbers, UUID sealTypeId, UUID hazardClassId) {

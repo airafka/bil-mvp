@@ -509,9 +509,9 @@ const changeFillingType = (fillingType: FillingType) => {
                   <article className="shipping-railway-card" key={carriage.key}>
                     <div className="shipping-railway-card-head"><strong>Вагон {carriageIndex + 1}</strong><span className="railway-carriage-code">{railwayCarriages.find((option) => option.id === carriage.railwayCarriageId)?.name ?? 'Номер не выбран'}</span></div>
                     <OrderContainerTable
-   rows={carriage.containers.map((c,index) => ({ ...c, key:String(index), containerId:c.id }))}
+   railwayShipping rows={carriage.containers.map((c,index) => ({ ...c, key:String(index), containerId:c.id }))}
    options={containers} selectedIds={form.railwayCarriages.flatMap(w => w.containers.map(c => c.id))} ownerReadOnly allowEmptyEdit
-   onSelect={(key,id) => { const option=containers.find(c=>c.id===id); updateRailwayContainer(carriage.key,Number(key),{ id,name:option?.name ?? '',empty:false,etsngCodeId:'',weight:'',sealNumbers:null,sealTypeId:null,hazardClassId:null }) }}
+   onSelect={(key,id) => { const option=containers.find(c=>c.id===id); updateRailwayContainer(carriage.key,Number(key),{ id,name:option?.name ?? '',empty:false,etsngCodeId:'',weight:'',zpu:[],sealNumbers:null,sealTypeId:null,hazardClassId:null }) }}
    onChange={(key,change) => { const c=carriage.containers[Number(key)]; updateRailwayContainer(carriage.key,Number(key),{ ...change,...(change.empty ? { etsngCodeId:'',weight:'' } : { etsngCodeId:c.etsngCodeId,weight:c.weight }) }) }}
    onRemove={key => updateRailwayCarriage(carriage.key,item=>({ ...item,containers:item.containers.filter((_,index)=>index!==Number(key)) }))} />
                     <button type="button" className="railway-add-container-button" onClick={() => addRailwayContainer(carriage.key)}>⊕ Добавить КТК</button>

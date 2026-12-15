@@ -1,7 +1,6 @@
 package ru.billing.app.waybill;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -69,8 +68,7 @@ public class WaybillStore {
         // Older clients send a delimited list of numbers and a single reference.
         String type = container.sealTypeId() == null ? null : jdbc.queryForObject(
                 "select code from seal_type where id = ?", String.class, container.sealTypeId());
-        return Arrays.stream(container.sealNumbers().split("[,;\\r\\n]+"))
-                .filter(number -> !number.isBlank()).map(number -> new WaybillZpu(number, type)).toList();
+        return WaybillZpu.fromLegacy(container.sealNumbers(), type);
     }
 
     private void insertProduct(UUID waybillId, WaybillProductRequest product, BigDecimal weight) {

@@ -70,7 +70,8 @@ public class OrderContainerAdditionService {
 
     private static OrderContainerRequest request(OrderContainerDetails c) {
         var items=c.cargoItems().stream().map(item->new CargoRequest(item.etsngCodeId(),item.weight())).toList();
-        return new OrderContainerRequest(c.containerId(),c.empty(),items.isEmpty()?null:items.getFirst(),c.ownerClientId(),c.sealNumbers(),c.sealTypeId(),c.hazardClassId(),items);
+        return new OrderContainerRequest(c.containerId(),c.empty(),items.isEmpty()?null:items.getFirst(),c.ownerClientId(),
+                c.zpu() == null ? c.sealNumbers() : null, c.zpu() == null ? c.sealTypeId() : null, c.hazardClassId(), items, c.zpu());
     }
     private static ApiException error(HttpStatus status,String code,String message){return new ApiException(status,code,message);}
 }

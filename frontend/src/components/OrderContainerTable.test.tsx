@@ -13,6 +13,19 @@ it('keeps the shipping owner read-only while seal and danger fields are editable
   expect(html).toContain('Собственник Б')
   expect(html).not.toContain('aria-label="Собственник КТК —')
   expect(html).toContain('aria-label="Тип ЗПУ — ABCD"')
+  expect(html).not.toContain('Добавить ЗПУ')
+})
+it('edits individual rail shipment seals and renders matching types in read mode', () => {
+  const rows = [{ key: '1', containerId: '1', name: 'ABCD', empty: false,
+    zpu: [{ zpu: '0001', zpuType: 'закрутка' }, { zpu: '0002', zpuType: 'Другая пломба' }] }]
+  const edit = renderToStaticMarkup(<OrderContainerTable railwayShipping ownerReadOnly rows={rows} onChange={() => {}} />)
+  expect(edit).toContain('Номер ЗПУ 2 — ABCD')
+  expect(edit).toContain('Тип ЗПУ 2 — ABCD')
+  expect(edit).toContain('Добавить ЗПУ — ABCD')
+  expect(edit).not.toContain('Номера ЗПУ — ABCD')
+  const view = renderToStaticMarkup(<OrderContainerTable railwayShipping ownerReadOnly rows={rows} />)
+  expect(view).toMatch(/>0001<.*>0002<.*>закрутка<.*>Другая пломба</)
+  expect(view).not.toContain('Добавить ЗПУ')
 })
 it('does not show the previous date owner while loading draft owners, and retains unsaved cells', () => {
   const html=renderToStaticMarkup(<OrderContainerTable ownerReadOnly ownerRefreshKey="2026-09-17:2" rows={[

@@ -15,8 +15,24 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import ru.billing.app.waybill.WaybillZpu;
 
 class ShippingOrderStoreTest {
+
+    @Test
+    void railwaySealsBelongToTheOrderContainerAndKeepIndependentTextTypes() {
+        var jdbc = mock(JdbcTemplate.class);
+        var store = new ShippingOrderStore(jdbc);
+        var seals = List.of(new WaybillZpu("001", "закрутка"), new WaybillZpu("002", "Тип без справочника"));
+        var container = new OrderContainerRequest(UUID.randomUUID(), true, null, null, null, null, null, List.of(), seals);
+        UUID row = store.insertContainer(UUID.randomUUID(), UUID.randomUUID(), container);
+
+        verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("001"), eq("закрутка"));
+        verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("002"), eq("Тип без справочника"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.insertContainer(UUID.randomUUID(), null, container))
+                .isInstanceOf(ru.billing.app.error.ApiException.class)
+                .extracting(e -> ((ru.billing.app.error.ApiException)e).getCode()).isEqualTo("ZPU_RAILWAY_SHIPPING_ONLY");
+    }
 
     @Test
     void storesUnnumberedVehicleContainerInExistingQuantityTable() {

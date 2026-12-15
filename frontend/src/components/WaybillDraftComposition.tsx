@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { containerTypeLabel, type DangerProductOption, type ReferenceOption, type WaybillZpu } from '../domain'
+import { containerTypeLabel, type DangerProductOption, type ReferenceOption } from '../domain'
+import { SealEditor } from './SealEditor'
 import { netWeight, onlyEmptyContainers, productRows, selectWaybillContainer, type WaybillCarriageRow, type WaybillContainerRow, type WaybillFormState } from '../waybillForm'
 import { UiInput, UiSelect } from './FormControls'
 import { DisclosureChevron, type CompositionTab } from './WaybillCompositionTable'
@@ -23,28 +24,6 @@ const columns: Record<CompositionTab, string[]> = {
   cargo: ['Груз по ЕТСНГ', 'Масса брутто, кг', 'Класс опасности груза'],
 }
 const mass = (value?: number | null) => value == null ? '—' : value.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
-
-function SealEditor({ label, seals, typeList, onChange }: {
-  label: string; seals?: WaybillZpu[]; typeList: string; onChange: (seals: WaybillZpu[]) => void
-}) {
-  const blank = { zpu: '', zpuType: null }
-  const rows = seals?.length ? seals : [blank]
-  const update = (index: number, change: Partial<WaybillZpu>) =>
-    onChange(rows.map((seal, i) => i === index ? { ...seal, ...change } : seal))
-  return <div className="waybill-seals">
-    {rows.map((seal, index) => <div className="waybill-seal-row" key={index}>
-      <UiInput aria-label={`Номер ЗПУ ${index + 1} — ${label}`} maxLength={1000} value={seal.zpu}
-        onChange={e => update(index, { zpu: e.target.value })} />
-      <UiInput aria-label={`Тип ЗПУ ${index + 1} — ${label}`} list={typeList} value={seal.zpuType ?? ''}
-        onChange={e => update(index, { zpuType: e.target.value })} />
-      <button type="button" className="row-clear-button" aria-label={`Удалить ЗПУ ${index + 1} — ${label}`}
-        disabled={rows.length === 1 && !seal.zpu && !seal.zpuType}
-        onClick={() => onChange(rows.filter((_, i) => i !== index))}>×</button>
-    </div>)}
-    <button type="button" className="secondary-button" aria-label={`Добавить ЗПУ — ${label}`}
-      onClick={() => onChange([...rows, blank])}>+ ЗПУ</button>
-  </div>
-}
 
 export function WaybillDraftComposition({ tab, form, onChange, carriages, containers, cargoOptions, dangerProducts, sealTypes, disabled = false }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())

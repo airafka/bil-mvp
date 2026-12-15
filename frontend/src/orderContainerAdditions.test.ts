@@ -1,6 +1,15 @@
 import { expect,it } from 'vitest'
 import {containerAdditionsPayload,type DraftContainerAddition} from './orderContainerAdditions'
 const row:DraftContainerAddition={key:'new:1',container:{id:'c',name:'KTK',empty:true,etsngCodeId:'',weight:''}}
+it('keeps each seal on its added railway container and rejects a missing number', () => {
+  const zpu = [{ zpu: ' 001 ', zpuType: ' закрутка ' }, { zpu: '002', zpuType: '' }]
+  const addition = { ...row, railwayCarriageId: 'wagon', container: { ...row.container, zpu } }
+  expect(containerAdditionsPayload([addition], [])[0].container.zpu).toEqual([
+    { zpu: '001', zpuType: 'закрутка' }, { zpu: '002', zpuType: null },
+  ])
+  zpu[0].zpu = ' '
+  expect(() => containerAdditionsPayload([addition], [])).toThrow('укажите номер ЗПУ в строке 1')
+})
 it('rejects additions duplicating existing or pending KTK',()=>{
   expect(()=>containerAdditionsPayload([row],['c'])).toThrow('уже включён')
   expect(()=>containerAdditionsPayload([row,row],[])).toThrow('уже включён')

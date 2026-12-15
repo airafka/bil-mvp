@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 
 import ru.billing.app.error.ApiException;
 import ru.billing.app.containerstock.ContainerLocks;
+import ru.billing.app.waybill.WaybillZpu;
 
 @Repository
 public class ShippingOrderStore {
@@ -161,12 +162,21 @@ public class ShippingOrderStore {
         if(request.metadata()!=null) {
             jdbcTemplate.update("update shipping_order set planned_shipping_date_time=?, consignee_id=? where id=?", request.metadata().plannedAt(), ru.billing.app.reference.PartyReferences.clientParty(jdbcTemplate, request.metadata().destination(), request.metadata().consignee()), id);
         }
+        boolean railway = "RAILWAY".equals(headers.getFirst().get(1));
         var seen = new java.util.HashSet<UUID>();
         for (var c : request.containers()) {
             if (!seen.add(c.containerId())) throw new ApiException(HttpStatus.BAD_REQUEST, "DUPLICATE_CONTAINER", "КТК указан дважды");
+            var seals = railwaySeals(railway, c.zpu(), c.sealNumbers(), c.sealTypeId());
             int count = jdbcTemplate.update("update shipping_order_container set container_owner_id = ?, seal_numbers = ?, seal_type_id = ?, danger_class_id = ? where shipping_order_id = ? and container_id = ?",
-                    registryOwner(c.containerId()), c.sealNumbers(), c.sealTypeId(), c.hazardClassId(), id, c.containerId());
+                    registryOwner(c.containerId()), railway ? null : c.sealNumbers(), railway ? null : c.sealTypeId(), c.hazardClassId(), id, c.containerId());
             if (count != 1) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
+            // A missing list leaves seals untouched. An explicit empty list clears them.
+            if (seals != null) {
+                UUID rowId = jdbcTemplate.queryForObject("select id from shipping_order_container where shipping_order_id = ? and container_id = ?",
+                        UUID.class, id, c.containerId());
+                jdbcTemplate.update("delete from shipping_order_container_zpu where shipping_order_container_id = ?", rowId);
+                insertSeals(rowId, seals);
+            }
         }
     }
 
@@ -199,6 +209,8 @@ public class ShippingOrderStore {
         return jdbcTemplate.queryForObject("select (select client_id from container_owner_current where container_id=?)", UUID.class, containerId);
     }
     UUID insertContainer(UUID orderId, UUID carriageRowId, OrderContainerRequest container) {
+        boolean railway = carriageRowId != null;
+        var seals = railwaySeals(railway, container.zpu(), container.sealNumbers(), container.sealTypeId());
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into shipping_order_container "
@@ -208,10 +220,32 @@ public class ShippingOrderStore {
                 orderId,
                 carriageRowId,
                 container.containerId(),
-                container.empty(), registryOwner(container.containerId()), container.sealNumbers(), container.sealTypeId(), container.hazardClassId()
+                container.empty(), registryOwner(container.containerId()), railway ? null : container.sealNumbers(),
+                railway ? null : container.sealTypeId(), container.hazardClassId()
         );
+        if (seals != null) insertSeals(orderContainerId, seals);
         for (var cargo : container.cargoItems()) insertCargo(orderContainerId, cargo);
         return orderContainerId;
+    }
+
+    private List<WaybillZpu> railwaySeals(boolean railway, List<WaybillZpu> seals, String numbers, UUID typeId) {
+        if (!railway && seals != null) throw new ApiException(HttpStatus.BAD_REQUEST, "ZPU_RAILWAY_SHIPPING_ONLY",
+                "Список ЗПУ доступен только для ЖД-вывоза");
+        if (!railway || (numbers == null && typeId == null)) return seals;
+        if (seals != null) throw new ApiException(HttpStatus.BAD_REQUEST, "SHIPPING_ZPU_CONFLICT",
+                "Передайте ЗПУ списком или через общие поля КТК");
+        String type = typeId == null ? null : jdbcTemplate.queryForObject(
+                "select code from seal_type where id = ?", String.class, typeId);
+        var legacy = WaybillZpu.fromLegacy(numbers, type);
+        if (legacy.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "SEAL_NUMBERS_REQUIRED", "Укажите номер ЗПУ");
+        return legacy;
+    }
+
+    private void insertSeals(UUID orderContainerId, List<WaybillZpu> seals) {
+        for (var seal : seals) {
+            jdbcTemplate.update("insert into shipping_order_container_zpu(id, shipping_order_container_id, zpu, zpu_type) values (?, ?, ?, ?)",
+                    UUID.randomUUID(), orderContainerId, seal.zpu(), seal.zpuType());
+        }
     }
 
     private void insertCargo(UUID orderContainerId, CargoRequest cargo) {
@@ -254,8 +288,8 @@ public class ShippingOrderStore {
                 select sorc.id as carriage_row_id, sorc.railway_carriage_id,
                        rc.code as railway_carriage_code, wagon_owner.name as wagon_owner_name,
                        oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
-                       case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
-                       oc.seal_type_id, st.code as seal_type_name, oc.danger_class_id, hc.code as danger_class_name,
+                       case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name,
+                       seals.zpu, seals.seal_numbers, st.id as seal_type_id, seals.seal_type_name, oc.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                   from shipping_order_railway_carriage sorc
                   join railway_carriage rc on rc.id = sorc.railway_carriage_id
@@ -268,7 +302,15 @@ public class ShippingOrderStore {
                   join shipping_order so on so.id = sorc.shipping_order_id
                   left join container_owner_current stock on stock.container_id = oc.container_id
                   left join client owner on owner.id = case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end
-                  left join seal_type st on st.id = oc.seal_type_id
+                  left join lateral (
+                      select coalesce(jsonb_agg(jsonb_build_object('zpu', z.zpu, 'zpuType', z.zpu_type)
+                                               order by z.zpu, z.id), '[]'::jsonb) as zpu,
+                             string_agg(z.zpu, ', ' order by z.zpu, z.id) as seal_numbers,
+                             case when count(z.zpu_type) = count(*) and min(z.zpu_type) = max(z.zpu_type)
+                                  then min(z.zpu_type) end as seal_type_name
+                      from shipping_order_container_zpu z where z.shipping_order_container_id = oc.id
+                  ) seals on true
+                  left join seal_type st on st.code = seals.seal_type_name
                   left join danger_class hc on hc.id = oc.danger_class_id
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
                        and item.etsng_code_id <> empty_container_etsng_id()
@@ -280,7 +322,7 @@ public class ShippingOrderStore {
                         resultSet.getObject("carriage_row_id", UUID.class),
                         resultSet.getObject("railway_carriage_id", UUID.class),
                         resultSet.getString("railway_carriage_code"),resultSet.getString("wagon_owner_name"),
-                        resultSet.getObject("container_id", UUID.class) == null ? null : container(resultSet)
+                        resultSet.getObject("container_id", UUID.class) == null ? null : container(resultSet, WaybillZpu.read(resultSet))
                 ),
                 orderId
         );

@@ -1,6 +1,7 @@
 package ru.billing.app.order;
 
 import ru.billing.app.reference.EntityReference;
+import ru.billing.app.waybill.WaybillZpu;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -33,7 +34,11 @@ public record UpdateOrderContainersRequest(@NotNull List<@NotNull @Valid Attribu
     public boolean isChangePresent() { return containers != null && (!containers.isEmpty() || defaultContainerOwnerId != null || !additions.isEmpty() || metadata != null); }
     public record Attributes(@NotNull UUID containerId, @JsonAlias({"containerOwner", "ownerContainer"}) @JsonDeserialize(converter = EntityReference.Id.class) UUID ownerClientId,
             @Size(max = 1000, message = "Номера ЗПУ: не более 1000 символов") String sealNumbers,
-            @JsonAlias("sealType") @JsonDeserialize(converter = EntityReference.Id.class) UUID sealTypeId, @JsonAlias("dangerClass") @JsonDeserialize(converter = EntityReference.Id.class) UUID hazardClassId) {
+            @JsonAlias("sealType") @JsonDeserialize(converter = EntityReference.Id.class) UUID sealTypeId, @JsonAlias("dangerClass") @JsonDeserialize(converter = EntityReference.Id.class) UUID hazardClassId,
+            List<@NotNull @Valid WaybillZpu> zpu) {
+        public Attributes(UUID containerId, UUID ownerClientId, String sealNumbers, UUID sealTypeId, UUID hazardClassId) {
+            this(containerId, ownerClientId, sealNumbers, sealTypeId, hazardClassId, null);
+        }
         public Attributes {
             sealNumbers = sealNumbers == null || sealNumbers.isBlank() ? null : sealNumbers.trim();
         }

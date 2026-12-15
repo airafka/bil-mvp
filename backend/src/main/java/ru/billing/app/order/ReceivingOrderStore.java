@@ -38,6 +38,8 @@ public class ReceivingOrderStore {
     }
 
     void insertContainer(UUID orderId, OrderContainerRequest container, UUID defaultOwner) {
+        if (container.zpu() != null) throw new ApiException(HttpStatus.BAD_REQUEST, "ZPU_RAILWAY_SHIPPING_ONLY",
+                "Список ЗПУ доступен только для ЖД-вывоза");
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into receiving_order_container "
@@ -235,6 +237,8 @@ public class ReceivingOrderStore {
     }
 
     public void updateContainerAttributes(UUID id, UpdateOrderContainersRequest request) {
+        if (request.containers().stream().anyMatch(c -> c.zpu() != null))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ZPU_RAILWAY_SHIPPING_ONLY", "ЗПУ ЖД-поставки задаются в накладной");
         var headers = jdbcTemplate.query("select order_status as status, transport_type from receiving_order where id = ? for update",
                 (rs, row) -> List.of(rs.getString("status"), rs.getString("transport_type")), id);
         if (headers.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Заявка не найдена");

@@ -1,3 +1,4 @@
+import { validateZpu, zpuPayload } from './containerZpu'
 import type { ReferenceOption, WaybillZpu } from './domain'
 
 export type WaybillContainerRow = {
@@ -74,9 +75,7 @@ export function validateWaybillStep(state: WaybillFormState, step: number): stri
       if (!container.containerId) errors.push(`Выберите ${label}`)
       else if (containers.has(container.containerId)) errors.push('КТК не может повторяться в накладной')
       containers.add(container.containerId)
-      container.zpu?.forEach((seal, index) => {
-        if (seal.zpuType?.trim() && !seal.zpu.trim()) errors.push(`${label}: укажите номер ЗПУ в строке ${index + 1}`)
-      })
+      validateZpu(container.zpu, label, errors)
       const gross = massInGrams(container.grossWeight), tare = massInGrams(container.tareWeight)
       if (gross === null || gross <= 0n) errors.push(`${label}: укажите положительную массу брутто с точностью до 0,001 кг`)
       else if (tare === null || tare <= 0n) errors.push(`${label}: в справочнике отсутствует масса тары`)
@@ -113,8 +112,7 @@ export function buildWaybillPayload(state: WaybillFormState): CreateWaybillPaylo
         grossWeight: row.grossWeight.trim().replace(',', '.'),
         netWeight: netWeight(row) ?? '',
         ...(row.owner?.trim() ? { owner: row.owner.trim() } : {}),
-        ...(row.zpu && { zpu: row.zpu.filter(seal => seal.zpu.trim() || seal.zpuType?.trim())
-          .map(seal => ({ zpu: seal.zpu.trim(), zpuType: seal.zpuType?.trim() || null })) }),
+        ...(row.zpu && { zpu: zpuPayload(row.zpu) }),
       })),
     })),
   }

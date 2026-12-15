@@ -11,6 +11,19 @@ describe('Container attributes', () => {
     expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('ownerClientId', 'owner')
     expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('sealNumbers', '0001, 0023')
   })
+  it('ships individual seals only by rail and excludes legacy seal fields from that payload', () => {
+    const zpu = [{ zpu: '0001', zpuType: 'закрутка' }, { zpu: '0002', zpuType: 'Иностранное ЗПУ' }]
+    const container = { id: 'c', name: 'KTK', empty: true, etsngCodeId: '', weight: '', zpu, sealNumbers: 'old', sealTypeId: 'old' }
+    const form = { ...initialOrderFormState, transportType: 'RAILWAY' as const,
+      railwayCarriages: [{ key: 1, railwayCarriageId: 'w', containers: [container] }] }
+    const rail = buildPayload(form, 'shipping').railwayCarriages[0].containers[0]
+    expect(rail.zpu).toEqual(zpu)
+    expect(rail).not.toHaveProperty('sealNumbers')
+    expect(rail).not.toHaveProperty('sealTypeId')
+    const auto = buildPayload({ ...form, transportType: 'VEHICLE', containers: [container] }, 'shipping').containers[0]
+    expect(auto).not.toHaveProperty('zpu')
+    expect(auto).toMatchObject({ sealNumbers: 'old', sealTypeId: 'old' })
+  })
   it('keeps distinct attributes per waybill container and the common cargo', () => {
     const form = { ...initialWaybillFormState, etsngCodeId: 'cargo', railwayCarriages: [{ key: 1, railwayCarriageId: 'w', containers: [
       { containerId: 'c1', grossWeight: '5000', tareWeight: 3200, owner: 'Владелец из накладной', zpu: [
