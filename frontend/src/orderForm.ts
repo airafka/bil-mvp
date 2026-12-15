@@ -344,7 +344,6 @@ export function containerPayload(container: SelectedContainer, railwayShipping =
     ...(container.ownerClientId ? { ownerClientId: container.ownerClientId } : {}),
     ...(railwayShipping ? container.zpu && { zpu: zpuPayload(container.zpu) } : {
       ...(container.sealNumbers?.trim() ? { sealNumbers: container.sealNumbers.trim() } : {}),
-      ...(container.sealTypeId ? { sealTypeId: container.sealTypeId } : {}),
     }),
     ...(container.hazardClassId ? { hazardClassId: container.hazardClassId } : {}),
     ...(container.cargoItems !== undefined ? { cargoItems: container.empty ? [] : container.cargoItems.map(item => ({

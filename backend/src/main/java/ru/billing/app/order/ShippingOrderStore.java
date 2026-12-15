@@ -19,6 +19,8 @@ import ru.billing.app.error.ApiException;
 import ru.billing.app.containerstock.ContainerLocks;
 import ru.billing.app.waybill.WaybillZpu;
 import ru.billing.app.waybill.ZpuStore;
+import ru.billing.app.reference.EntityReference;
+import tools.jackson.databind.JsonNode;
 
 @Repository
 public class ShippingOrderStore {
@@ -167,9 +169,9 @@ public class ShippingOrderStore {
         var seen = new java.util.HashSet<UUID>();
         for (var c : request.containers()) {
             if (!seen.add(c.containerId())) throw new ApiException(HttpStatus.BAD_REQUEST, "DUPLICATE_CONTAINER", "КТК указан дважды");
-            var seals = railwaySeals(railway, c.zpu(), c.sealNumbers(), c.sealTypeId());
-            int count = jdbcTemplate.update("update shipping_order_container set container_owner_id = ?, seal_numbers = ?, seal_type_id = ?, danger_class_id = ? where shipping_order_id = ? and container_id = ?",
-                    registryOwner(c.containerId()), railway ? null : c.sealNumbers(), railway ? null : c.sealTypeId(), c.hazardClassId(), id, c.containerId());
+            var seals = railwaySeals(railway, c.zpu(), c.sealNumbers(), c.legacyRailwaySealType());
+            int count = jdbcTemplate.update("update shipping_order_container set container_owner_id = ?, seal_numbers = ?, danger_class_id = ? where shipping_order_id = ? and container_id = ?",
+                    registryOwner(c.containerId()), railway ? null : c.sealNumbers(), c.hazardClassId(), id, c.containerId());
             if (count != 1) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
             // A missing list leaves seals untouched. An explicit empty list clears them.
             if (seals != null) {
@@ -211,28 +213,36 @@ public class ShippingOrderStore {
     }
     UUID insertContainer(UUID orderId, UUID carriageRowId, OrderContainerRequest container) {
         boolean railway = carriageRowId != null;
-        var seals = railwaySeals(railway, container.zpu(), container.sealNumbers(), container.sealTypeId());
+        var seals = railwaySeals(railway, container.zpu(), container.sealNumbers(), container.legacyRailwaySealType());
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into shipping_order_container "
-                        + "(id, shipping_order_id, shipping_order_railway_carriage_id, container_id, empty, container_owner_id, seal_numbers, seal_type_id, danger_class_id) "
-                        + "values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "(id, shipping_order_id, shipping_order_railway_carriage_id, container_id, empty, container_owner_id, seal_numbers, danger_class_id) "
+                        + "values (?, ?, ?, ?, ?, ?, ?, ?)",
                 orderContainerId,
                 orderId,
                 carriageRowId,
                 container.containerId(),
                 container.empty(), registryOwner(container.containerId()), railway ? null : container.sealNumbers(),
-                railway ? null : container.sealTypeId(), container.hazardClassId()
+                container.hazardClassId()
         );
         if (seals != null) insertSeals(orderContainerId, seals);
         for (var cargo : container.cargoItems()) insertCargo(orderContainerId, cargo);
         return orderContainerId;
     }
 
-    private List<WaybillZpu> railwaySeals(boolean railway, List<WaybillZpu> seals, String numbers, UUID typeId) {
+    private List<WaybillZpu> railwaySeals(boolean railway, List<WaybillZpu> seals, String numbers, JsonNode legacyType) {
         if (!railway && seals != null) throw new ApiException(HttpStatus.BAD_REQUEST, "ZPU_RAILWAY_SHIPPING_ONLY",
                 "Список ЗПУ доступен только для ЖД-вывоза");
-        if (!railway || (numbers == null && typeId == null)) return seals;
+        if (!railway) return null;
+        // Only older rail clients send a single type for all numbers. Ignore it on vehicle orders.
+        UUID typeId;
+        try {
+            typeId = new EntityReference.Id().convert(legacyType);
+        } catch (IllegalArgumentException invalidId) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SEAL_TYPE", "Некорректный идентификатор типа ЗПУ");
+        }
+        if (numbers == null && typeId == null) return seals;
         if (seals != null) throw new ApiException(HttpStatus.BAD_REQUEST, "SHIPPING_ZPU_CONFLICT",
                 "Передайте ЗПУ списком или через общие поля КТК");
         var legacy = WaybillZpu.fromLegacy(numbers, typeId);
@@ -260,14 +270,13 @@ public class ShippingOrderStore {
                 """
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
-                       oc.seal_type_id, st.code as seal_type_name, oc.danger_class_id, hc.code as danger_class_name,
+                       oc.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                   from shipping_order_container oc
                   join container c on c.id = oc.container_id
                   left join shipping_order so on so.id = oc.shipping_order_id
                   left join container_owner_current stock on stock.container_id = oc.container_id
                   left join client owner on owner.id = case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end
-                  left join seal_type st on st.id = oc.seal_type_id
                   left join danger_class hc on hc.id = oc.danger_class_id
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
                        and item.etsng_code_id <> empty_container_etsng_id()

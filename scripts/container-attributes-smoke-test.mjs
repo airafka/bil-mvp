@@ -19,12 +19,13 @@ const c = containers.find(c => c.type === 'STANDARD_20')
 const c2 = containers.find(item => item.id !== c.id && item.type === 'STANDARD_20')
 assert.ok(contract && c && c2 && cars.length)
 const missing = '00000000-0000-0000-0000-000000000999'
-const attrs = { ownerClientId: clients[0].id, sealNumbers: '0001, 0002', sealTypeId, hazardClassId }
+const attrs = { ownerClientId: clients[0].id, sealNumbers: '0001, 0002', hazardClassId }
 const common = { clientId: contract.clientId, contractId: contract.id, terminalAreaId: areas[0].id, transportType: 'VEHICLE', containers: [{ containerId: c.id, empty: true, cargo: null, ...attrs }] }
 const equal = (row, expected = attrs) => {
   for (const [key,value] of Object.entries(expected)) assert.equal(row[key],value,key)
   assert.equal(row.ownerClientName, clients[0].name)
-  assert.equal(row.sealTypeName, 'TEST-SEAL')
+  if (expected.sealTypeId) assert.equal(row.sealTypeName, 'TEST-SEAL')
+  else for (const key of ['sealType', 'sealTypeId', 'sealTypeName']) assert.ok(!(key in row), key)
 }
 const viewIds = {}
 for (const kind of ['receiving','shipping']) {
@@ -34,7 +35,7 @@ for (const kind of ['receiving','shipping']) {
   equal((await call(path+'/'+created.id)).containers[0])
   const legacy=await call(path,{...common,containers:[{containerId:c.id,empty:true,cargo:null}]},201)
   assert.equal((await call(path+'/'+legacy.id)).containers[0].ownerClientId ?? null,null)
-  for (const key of ['ownerClientId','sealTypeId','hazardClassId']) {
+  for (const key of ['ownerClientId','hazardClassId']) {
     await call(path,{...common,containers:[{...common.containers[0],[key]:missing}]},404)
   }
   await call(path,{...common,containers:[{...common.containers[0],sealNumbers:'1'.repeat(1001)}]},400)
@@ -44,16 +45,16 @@ for (const kind of ['receiving','shipping']) {
   assert.equal((await call(path+'/'+created.id)).containers[0].sealNumbers,'0009')
   await call(path+'/'+created.id+'/containers',{containers:[patch.containers[0],patch.containers[0]]},400,'PATCH')
   assert.equal((await call(path+'/'+created.id)).containers[0].sealNumbers,'0009')
-  const cleared=await call(path+'/'+created.id+'/containers',{containers:[{containerId:c.id,ownerClientId:null,sealNumbers:' ',sealTypeId:null,hazardClassId:null}]},200,'PATCH')
+  const cleared=await call(path+'/'+created.id+'/containers',{containers:[{containerId:c.id,ownerClientId:null,sealNumbers:' ',hazardClassId:null}]},200,'PATCH')
   assert.equal(cleared.containers[0].sealNumbers ?? null,null)
   await call(path+'/'+created.id+'/containers',{containers:[{containerId:c.id,...attrs}]},200,'PATCH')
   await call(path+'/'+created.id+'/status',{status:'CONFIRMED',expectedStatus:'DRAFT'},200,'PATCH')
   await call(path+'/'+created.id+'/containers',patch,409,'PATCH')
 }
-const rail={...common,transportType:'RAILWAY',fillingType:'ALL',containers:[],railwayCarriages:[{railwayCarriageId:cars[0].id,containers:common.containers}]}
+const rail={...common,transportType:'RAILWAY',fillingType:'ALL',containers:[],railwayCarriages:[{railwayCarriageId:cars[0].id,containers:common.containers.map(row=>({...row,sealTypeId}))}]}
 const shipping=await call('/api/shipping-orders',rail,201)
-equal((await call('/api/shipping-orders/'+shipping.id)).railwayCarriages[0].containers[0])
-equal((await call('/api/shipping-orders/'+shipping.id+'/containers',{containers:[{containerId:c.id,...attrs,sealNumbers:'0010'}]},200,'PATCH')).railwayCarriages[0].containers[0],{...attrs,sealNumbers:'0010'})
+equal((await call('/api/shipping-orders/'+shipping.id)).railwayCarriages[0].containers[0],{...attrs,sealTypeId})
+equal((await call('/api/shipping-orders/'+shipping.id+'/containers',{containers:[{containerId:c.id,...attrs,sealTypeId,sealNumbers:'0010'}]},200,'PATCH')).railwayCarriages[0].containers[0],{...attrs,sealTypeId,sealNumbers:'0010'})
 const payer='ATTRIBUTES-'+Date.now()
 const billPayload={payer,departureStation:11111,destinationStation:999999,railwayCarriages:[{railwayCarriageId:cars[0].id,containers:[{containerId:c.id,grossWeight:String(c.tareWeight),ownerClientId:attrs.ownerClientId,sealNumbers:attrs.sealNumbers,sealTypeId}]}]}
 const created=await call('/api/waybills',billPayload,201)

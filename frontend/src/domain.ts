@@ -67,6 +67,8 @@ export type WaybillProductSummary = WaybillProductFields & {
 }
 
 export type WaybillContainerSummary = Omit<ReceivingContainerAttributes, 'hazardClassId' | 'hazardClassName'> & {
+  sealTypeId?: string | null
+  sealTypeName?: string | null
   owner?: string | null
   containerStatus?: string | null
   type?: ContainerType | null; loadCapacity?: number | null
@@ -175,8 +177,6 @@ export type ReceivingContainerAttributes = {
   ownerClientId?: string | null
   ownerClientName?: string | null
   sealNumbers?: string | null
-  sealTypeId?: string | null
-  sealTypeName?: string | null
   hazardClassId?: string | null
   hazardClassName?: string | null
 }

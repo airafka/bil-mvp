@@ -89,11 +89,10 @@ public class ReferenceDataService {
             search, search, search, normalizedLimit(limit));
     }
 
-    public void validateContainerAttributes(UUID ownerClientId, UUID sealTypeId, UUID hazardClassId) {
+    public void validateContainerAttributes(UUID ownerClientId, UUID hazardClassId) {
         if (ownerClientId != null) {
             ensureExists("client", ownerClientId, "OWNER_CLIENT_NOT_FOUND", "Собственник КТК не найден");
         }
-        if (sealTypeId != null) ensureExists("seal_type", sealTypeId, "SEAL_TYPE_NOT_FOUND", "Тип ЗПУ не найден");
         if (hazardClassId != null) ensureExists("danger_class", hazardClassId, "HAZARD_CLASS_NOT_FOUND", "Класс опасности не найден");
     }
 

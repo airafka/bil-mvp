@@ -14,7 +14,7 @@
 | КТК и вагон | container.code, container_type, weight, lifting_capacity; railway_carriage.type_id, model_id, date_depot_repair | Для КТК — code, containerType, weight, liftingCapacity. Для вагона — code, type, model, liftingCapacity, dateDepotRepair. |
 | Собственник и история | container_owner.client_id, container_id, receiving_order_id, shipping_order_id; container_owner_history.old_client_id и new_client_id | client, container, receivingOrder, shippingOrder, oldClient, newClient |
 | Передача КТК | service_order.old_client_owner_id, new_client_owner_id, transferred_at | oldClientOwner, newClientOwner, transferredAt, quantity и typeEquipment. Количество вычисляется по составу заявки. |
-| Состав заявок | receiving_order_container.owner_container_id, shipping_order_container.container_owner_id, danger_class_id, seal_type_id (авто), shipping_order_container_zpu.seal_type_id (ЖД-вывоз) и wight_net в строке груза | ownerContainer у поставки, containerOwner у вывоза, dangerClass, sealType (авто), zpu[] (ЖД-вывоз), etsngCode, wightNet. Написание wightNet следует исходной модели. |
+| Состав заявок | receiving_order_container.owner_container_id, shipping_order_container.container_owner_id, danger_class_id, seal_numbers (авто), shipping_order_container_zpu.seal_type_id (ЖД-вывоз) и wight_net в строке груза | ownerContainer у поставки, containerOwner у вывоза, dangerClass, sealNumbers (авто), zpu[] (ЖД-вывоз), etsngCode, wightNet. Написание wightNet следует исходной модели. |
 | Накладная | waybill.waybill_created_at, waybill_container.owner, owner_container_id, weight, net_weight, waybill_zpu | waybillCreatedAt, owner (текст накладной), ownerContainer (клиент строки), containerType, grossWeight, tareWeight, netWeight, liftingCapacity, zpu[] (номер и тип каждого ЗПУ), zpuNumbers и zpuType |
 | Справочники | client.name, contract.client_id, danger_product.danger_class_id, code у кодовых справочников, водителей и машин | name у клиента, client у договора, dangerClass у опасного груза, code у кодовых записей |
 | Журнал TOS | inbound_event.terminal_area, action_codes и status_details | Входной пакет Datareon передаёт site. Журнал сохраняет исходный site, код найденной площадки и список назначенных действий. |
@@ -125,14 +125,14 @@
 
 **ЖД-накладная.** При создании порожность определяется для каждого КТК по `waybill_container.net_weight=0`. Массы хранятся в кг с точностью до 0,001. `container.weight` — тара, `waybill_container.weight` — брутто. Если нетто не задано явно, сервер фиксирует разницу между брутто и тарой на момент создания. Для накладной с порожними КТК сервер сам добавляет одну документарную позицию `waybill_product` с кодом `391498` и массой 0. Когда все КТК порожние, список физических грузов можно передать пустым. Если в накладной есть и гружёные КТК, их груз сохраняется отдельно. Для нескольких физических грузов требуется один КТК и масса каждой позиции. Приёмка и отчёт хранения показывают физический груз только у соответствующего гружёного КТК. Демогенератор по-прежнему создаёт гружёные КТК с пшеницей.
 
-Исходный owner накладной — текст. Выбранный клиент-собственник заявки хранится отдельно. В грузе накладной выбирается danger_product_id, показывается danger_product.name; класс получается через danger_product.danger_class_id. В строках поставки/вывоза используется прямая ссылка на danger_class. В автопоставке и автовывозе у строки КТК сохраняются `seal_numbers` и общий `seal_type_id`.
+Исходный owner накладной — текст. Выбранный клиент-собственник заявки хранится отдельно. В грузе накладной выбирается danger_product_id, показывается danger_product.name; класс получается через danger_product.danger_class_id. В строках поставки/вывоза используется прямая ссылка на danger_class.
 
-**Единый справочник ЗПУ.** В MVP поле `seal_type_id` ссылается на `seal_type.id` во всех четырёх таблицах. В авто один тип относится ко всем номерам строки КТК. В ЖД у каждой пломбы свой номер `zpu` (строка до 1000 символов с сохранением ведущих нулей) и необязательный тип. Число пломб независимо от числа грузов.
+**КП-Авто.** В поставке и вывозе у КТК хранятся только номера ЗПУ в `receiving_order_container.seal_numbers` и `shipping_order_container.seal_numbers`. Миграция V96 удаляет `seal_type_id` из этих двух таблиц, сохраняя номера. При создании, добавлении КТК и изменении черновика передаётся `sealNumbers` (до 1000 символов). Пустую строку сервер заменяет на null. Переданные старыми клиентами `sealTypeId` и `sealType` для авто игнорируются. Ответы по КТК не содержат `sealTypeId`, `sealTypeName`, `sealType` и `zpu`.
+
+**КП-ЖД.** В MVP поле `seal_type_id` ссылается на `seal_type.id` в обеих таблицах ЗПУ. У каждой пломбы свой номер `zpu` (строка до 1000 символов с сохранением ведущих нулей) и необязательный тип. Число пломб независимо от числа грузов.
 
 | Сценарий | Таблица с полем seal_type_id | Связь с КТК |
 | --- | --- | --- |
-| Поставка КП-Авто | receiving_order_container | Строка КТК в поставке |
-| Вывоз КП-Авто | shipping_order_container | Строка КТК в вывозе |
 | Накладная и поставка КП-ЖД | waybill_zpu | waybill_container_id → waybill_container.id |
 | Вывоз КП-ЖД | shipping_order_container_zpu | shipping_order_container_id → shipping_order_container.id |
 

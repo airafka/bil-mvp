@@ -2,7 +2,7 @@ import { containerTypeLabel } from '../domain'
 import { useId, useState, type ReactNode } from 'react'
 import type { OrderWaybillProductDetails, ReceivingContainerAttributes, WaybillCarriageSummary, WaybillContainerSummary, WaybillProductSummary } from '../domain'
 
-export function WaybillZpuColumn({ row, field }: { row: ReceivingContainerAttributes; field: 'zpu' | 'zpuType' }) {
+export function WaybillZpuColumn({ row, field }: { row: ReceivingContainerAttributes & { sealTypeName?: string | null }; field: 'zpu' | 'zpuType' }) {
   if (!row.zpu) return (field === 'zpu' ? row.sealNumbers : row.sealTypeName) || '—'
   if (!row.zpu.length) return '—'
   return row.zpu.map((seal, index) => <span className="waybill-zpu-value" key={index}

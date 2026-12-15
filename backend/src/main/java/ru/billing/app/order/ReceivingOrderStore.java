@@ -43,11 +43,11 @@ public class ReceivingOrderStore {
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into receiving_order_container "
-                        + "(id, receiving_order_id, container_id, empty, owner_container_id, seal_numbers, seal_type_id, danger_class_id) values (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "(id, receiving_order_id, container_id, empty, owner_container_id, seal_numbers, danger_class_id) values (?, ?, ?, ?, ?, ?, ?)",
                 orderContainerId,
                 orderId,
                 container.containerId(),
-                container.empty(), container.ownerClientId() == null ? defaultOwner : container.ownerClientId(), container.sealNumbers(), container.sealTypeId(), container.hazardClassId()
+                container.empty(), container.ownerClientId() == null ? defaultOwner : container.ownerClientId(), container.sealNumbers(), container.hazardClassId()
         );
         for (var cargo : container.cargoItems()) insertCargo(orderContainerId, cargo);
     }
@@ -184,13 +184,12 @@ public class ReceivingOrderStore {
                 """
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        oc.owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
-                       oc.seal_type_id, st.code as seal_type_name, oc.danger_class_id, hc.code as danger_class_name,
+                       oc.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                 from receiving_order_container oc
                 join container c on c.id = oc.container_id
                 left join container_owner_current stock on stock.container_id = oc.container_id
                 left join client owner on owner.id = oc.owner_container_id
-                left join seal_type st on st.id = oc.seal_type_id
                 left join danger_class hc on hc.id = oc.danger_class_id
                 left join receiving_order_container_item item on item.receiving_order_container_id = oc.id
                     and item.etsng_code_id <> empty_container_etsng_id()
@@ -256,7 +255,8 @@ public class ReceivingOrderStore {
             }
 
             for (var c : request.containers()) {
-                if(c.sealNumbers()!=null || c.sealTypeId()!=null || c.hazardClassId()!=null)
+                if (c.sealNumbers() != null || c.hazardClassId() != null
+                        || (c.legacyRailwaySealType() != null && !c.legacyRailwaySealType().isNull()))
                     throw new ApiException(HttpStatus.BAD_REQUEST,"WAYBILL_ATTRIBUTES_READ_ONLY","ЗПУ и класс опасности ЖД-поставки берутся из накладной");
                 int changed=jdbcTemplate.update("""
                     update waybill_container wc set owner_container_id=coalesce(?::uuid,r.default_container_owner_id)
@@ -271,8 +271,8 @@ public class ReceivingOrderStore {
         var seen = new java.util.HashSet<UUID>();
         for (var c : request.containers()) {
             if (!seen.add(c.containerId())) throw new ApiException(HttpStatus.BAD_REQUEST, "DUPLICATE_CONTAINER", "КТК указан дважды");
-            int count = jdbcTemplate.update("update receiving_order_container set owner_container_id = coalesce(?::uuid,(select default_container_owner_id from receiving_order where id=?)), seal_numbers = ?, seal_type_id = ?, danger_class_id = ? where receiving_order_id = ? and container_id = ?",
-                    c.ownerClientId(), id, c.sealNumbers(), c.sealTypeId(), c.hazardClassId(), id, c.containerId());
+            int count = jdbcTemplate.update("update receiving_order_container set owner_container_id = coalesce(?::uuid,(select default_container_owner_id from receiving_order where id=?)), seal_numbers = ?, danger_class_id = ? where receiving_order_id = ? and container_id = ?",
+                    c.ownerClientId(), id, c.sealNumbers(), c.hazardClassId(), id, c.containerId());
             if (count != 1) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
         }
         if(request.defaultContainerOwnerId()!=null && !request.defaultContainerOwnerId().equals(previousDefault)) {

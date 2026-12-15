@@ -6,6 +6,8 @@ import ru.billing.app.waybill.WaybillZpu;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import tools.jackson.databind.JsonNode;
 
 import java.util.UUID;
 
@@ -24,7 +26,7 @@ public record OrderContainerRequest(
         @JsonAlias({"ownerContainer", "containerOwner"}) @JsonDeserialize(converter = EntityReference.Id.class) UUID ownerClientId,
         @jakarta.validation.constraints.Size(max = 1000, message = "Номера ЗПУ: не более 1000 символов")
         String sealNumbers,
-        @JsonAlias("sealType") @JsonDeserialize(converter = EntityReference.Id.class) UUID sealTypeId,
+        @JsonProperty(value = "sealTypeId", access = JsonProperty.Access.WRITE_ONLY) @JsonAlias("sealType") JsonNode legacyRailwaySealType,
         @JsonAlias("dangerClass") @JsonDeserialize(converter = EntityReference.Id.class) UUID hazardClassId,
         java.util.List<@Valid CargoRequest> cargoItems,
         java.util.List<@NotNull @Valid WaybillZpu> zpu
@@ -35,12 +37,12 @@ public record OrderContainerRequest(
         if (cargo == null && !cargoItems.isEmpty()) cargo = cargoItems.getFirst();
     }
     public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo, UUID ownerClientId,
-            String sealNumbers, UUID sealTypeId, UUID hazardClassId, java.util.List<CargoRequest> cargoItems) {
-        this(containerId, empty, cargo, ownerClientId, sealNumbers, sealTypeId, hazardClassId, cargoItems, null);
+            String sealNumbers, JsonNode legacyRailwaySealType, UUID hazardClassId, java.util.List<CargoRequest> cargoItems) {
+        this(containerId, empty, cargo, ownerClientId, sealNumbers, legacyRailwaySealType, hazardClassId, cargoItems, null);
     }
     public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo, UUID ownerClientId,
-            String sealNumbers, UUID sealTypeId, UUID hazardClassId) {
-        this(containerId, empty, cargo, ownerClientId, sealNumbers, sealTypeId, hazardClassId, null);
+            String sealNumbers, JsonNode legacyRailwaySealType, UUID hazardClassId) {
+        this(containerId, empty, cargo, ownerClientId, sealNumbers, legacyRailwaySealType, hazardClassId, null);
     }
     public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo) {
         this(containerId, empty, cargo, null, null, null, null);

@@ -51,7 +51,8 @@ describe('учёт собственников и ручные движения',
     const html = renderToStaticMarkup(<ReceivingContainerAttributes ownerReadOnly containers={[{ id: 'c', name: 'KTK', ownerClientId: 'owner', ownerClientName: 'Текущий собственник' }]} onChange={() => {}} />)
     expect(html).toContain('Текущий собственник')
     expect(html).not.toContain('aria-label="Собственник КТК — KTK"')
-    expect(html).toContain('aria-label="Тип ЗПУ — KTK"')
+    expect(html).not.toContain('Тип ЗПУ')
+    expect(html).toContain('aria-label="Номера ЗПУ — KTK"')
   })
   it('подтверждение транспортных заявок доступно только через рейс', () => {
     for (const apiPath of ['/api/receiving-orders', '/api/shipping-orders']) {

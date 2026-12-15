@@ -4,13 +4,13 @@
 
 ## Текущая схема
 
-Активные миграции V1–V95 находятся в [backend/src/main/resources/db/baseline](../backend/src/main/resources/db/baseline). Flyway применяет их при запуске backend. Применённые миграции сохраняются без изменений. Версию работающей БД проверяйте по `flyway_schema_history`.
+Активные миграции V1–V96 находятся в [backend/src/main/resources/db/baseline](../backend/src/main/resources/db/baseline). Flyway применяет их при запуске backend. Применённые миграции сохраняются без изменений. Версию работающей БД проверяйте по `flyway_schema_history`.
 
 Основные таблицы учёта КТК — `container_owner`, `container_owner_history`, `container_visit` и `container_period`. Смена собственника хранится в `service_order`, её состав — в `service_order_container`. Заявка имеет статусы `DRAFT` и `DONE`. История и период создаются при проведении. Правила владения, хранения и подбора КТК описаны в [CONTAINER_STOCK.md](../CONTAINER_STOCK.md), устройство backend — в [BACKEND_ALIGNMENT.md](../BACKEND_ALIGNMENT.md).
 
 ## Опубликованный снимок
 
-[billing-next-snapshot.dump](billing-next-snapshot.dump) и [billing-next-snapshot.json](billing-next-snapshot.json) составляют переносимый снимок. Манифест содержит версию схемы V28, дату экспорта 10.11.2026 10:02 МСК и SHA-256. Он фиксирует успешную проверку восстановления и совпадение 45 таблиц и 6 последовательностей на момент экспорта. После восстановления текущий backend применит оставшиеся миграции до V95.
+[billing-next-snapshot.dump](billing-next-snapshot.dump) и [billing-next-snapshot.json](billing-next-snapshot.json) составляют переносимый снимок. Манифест содержит версию схемы V28, дату экспорта 10.11.2026 10:02 МСК и SHA-256. Он фиксирует успешную проверку восстановления и совпадение 45 таблиц и 6 последовательностей на момент экспорта. После восстановления текущий backend применит оставшиеся миграции до V96.
 
 Имя файла и поле `database` в манифесте обозначают источник снимка. Скрипт восстановления использует целевую БД `billing_mvp`. Снимок содержит справочники и документы на дату экспорта. Git переносит файлы проекта, а текущие данные PostgreSQL на каждом компьютере сохраняются отдельно. Новый dump и его манифест публикуются вместе по отдельному запросу после проверки восстановления.
 
@@ -58,7 +58,7 @@ Invoke-RestMethod http://localhost:8101/actuator/health
 & $billingDocker compose -p billing-mvp exec -T db psql -X -U billing -d billing_mvp -c "select version, description, success from flyway_schema_history order by installed_rank desc limit 1;"
 ```
 
-Ожидаются backend UP, frontend HTTP 200 и последняя успешная миграция V95. При других настройках подставьте фактические порты, пользователя и имя БД. Compose ждёт готовности БД перед backend, затем backend перед frontend. Скрипты находят Docker через PATH или стандартные пути установки.
+Ожидаются backend UP, frontend HTTP 200 и последняя успешная миграция V96. При других настройках подставьте фактические порты, пользователя и имя БД. Compose ждёт готовности БД перед backend, затем backend перед frontend. Скрипты находят Docker через PATH или стандартные пути установки.
 
 ## Обновление кода на втором компьютере
 

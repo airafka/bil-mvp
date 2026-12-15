@@ -213,7 +213,6 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
             ...(row.zpu !== numberedContainers.find(c => c.containerId === row.containerId)?.zpu && { zpu: zpuPayload(row.zpu ?? []) }),
           } : {
             sealNumbers: isRailwayReceiving ? null : row.sealNumbers?.trim() || null,
-            sealTypeId: isRailwayReceiving ? null : row.sealTypeId || null,
           }),
           hazardClassId: isRailwayReceiving ? null : row.hazardClassId || null,
         })), canEditDefaultOwner ? defaultOwnerDraft : undefined, additions, canEditMetadata ? {
