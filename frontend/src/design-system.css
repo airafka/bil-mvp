@@ -204,6 +204,7 @@ tbody th { position: static; }
 .composition-table tbody tr:nth-child(even) { background: white; }
 .composition-table tbody tr:hover { background: #f7faff; }
 .composition-value { display: block; min-height: 24px; line-height: 24px; }
+.waybill-zpu-value { display: block; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composition-draft .composition-value { padding: 0 8px; border: 1px solid var(--app-border); border-radius: 3px; background: var(--app-background); }
 .composition-table .composition-empty { padding: 16px 44px; text-align: left; color: var(--muted); font-size: 13px; }
 .composition-table [hidden] { display: none; }

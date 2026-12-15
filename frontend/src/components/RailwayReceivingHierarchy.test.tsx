@@ -51,6 +51,15 @@ it('shows a clear empty state when there is no composition',()=>{
   expect(renderToStaticMarkup(<RailwayReceivingHierarchy waybills={[]} containers={[]}/>)).toContain('Накладные не найдены')
 })
 
+it('keeps both seal columns aligned when a seal has no type',()=>{
+  const zpu = [{zpu:'0001',zpuType:'закрутка'}, {zpu:'0002',zpuType:null}, {zpu:'0003',zpuType:'Иностранное ЗПУ'}]
+  const bills = waybills.map(b => ({...b, railwayCarriages:b.railwayCarriages.map(w => ({...w,
+    containers:w.containers.map(c => ({...c, zpu, sealTypeName:'STALE'}))}))}))
+  const html = renderToStaticMarkup(<RailwayReceivingHierarchy waybills={bills} containers={[]} />)
+  expect(html).toMatch(/>0001<.*>0002<.*>0003<.*>закрутка<.*>—<.*>Иностранное ЗПУ</)
+  expect(html).not.toContain('STALE')
+})
+
 it('uses waybill seals, cargo classification and empty flag even when the ownership row is stale',()=>{
   const bills=waybills.map(b=>({...b,products:[{id:'p',etsngCodeId:'e',etsngCode:'cargo',weight:1,hazardClassName:'SOURCE HAZARD'}],railwayCarriages:b.railwayCarriages.map(w=>({...w,containers:w.containers.map(c=>({...c,sealNumbers:'SOURCE SEAL'}))}))}))
   const html=renderToStaticMarkup(<RailwayReceivingHierarchy waybills={bills} containers={[{containerId:'c1',containerName:'STALE NUMBER',empty:true,cargo:null,ownerClientId:'chosen',ownerClientName:'Chosen owner',sealNumbers:'STALE SEAL',hazardClassName:'STALE HAZARD'}]} onChange={()=>{}}/>)

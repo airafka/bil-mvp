@@ -25,6 +25,10 @@ public class WaybillValidator {
                 if (container == null || container.containerId() == null) throw error("CONTAINER_REQUIRED", "Выберите КТК");
                 if (!seenContainers.add(container.containerId())) throw error("DUPLICATE_CONTAINER", "КТК не может повторяться в накладной");
                 if (container.ownerClientId() != null) throw error("WAYBILL_OWNER_TEXT_REQUIRED", "Собственник накладной передаётся текстом в поле owner");
+                if (container.zpu() != null && (container.sealNumbers() != null || container.sealTypeId() != null))
+                    throw error("WAYBILL_ZPU_CONFLICT", "Передайте ЗПУ списком или через общие поля КТК");
+                if (container.sealTypeId() != null && (container.sealNumbers() == null || container.sealNumbers().matches("[,;\\s]+")))
+                    throw error("SEAL_NUMBERS_REQUIRED", "Укажите номер ЗПУ для выбранного типа");
                 var gross = container.grossWeight();
                 if (gross == null || gross.signum() <= 0) throw error("GROSS_WEIGHT_REQUIRED", "Укажите положительную массу брутто КТК");
                 if (gross.scale() > 3 || gross.precision() - gross.scale() > 13) throw error("INVALID_WEIGHT_SCALE", "Масса брутто должна содержать не более трёх знаков после запятой и 13 цифр до запятой");

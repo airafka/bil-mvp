@@ -1,8 +1,10 @@
 package ru.billing.app.order;
 
+import ru.billing.app.waybill.WaybillZpu;
 import ru.billing.app.reference.EntityReference;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.UUID;
 
@@ -15,12 +17,13 @@ public record OrderContainerDetails(
         String sealNumbers,
         UUID sealTypeId, String sealTypeName,
         UUID hazardClassId, String hazardClassName,
-        java.util.List<OrderCargoDetails> cargoItems, String containerStatus, UUID taskId, String containerType
+        java.util.List<OrderCargoDetails> cargoItems, String containerStatus, UUID taskId, String containerType,
+        @JsonInclude(JsonInclude.Include.NON_NULL) java.util.List<WaybillZpu> zpu
 ) {
     public OrderContainerDetails(UUID containerId, String containerName, boolean empty, OrderCargoDetails cargo,
             UUID ownerClientId, String ownerClientName, String sealNumbers, UUID sealTypeId, String sealTypeName,
             UUID hazardClassId, String hazardClassName, java.util.List<OrderCargoDetails> cargoItems) {
-        this(containerId,containerName,empty,cargo,ownerClientId,ownerClientName,sealNumbers,sealTypeId,sealTypeName,hazardClassId,hazardClassName,cargoItems,null,null,null);
+        this(containerId,containerName,empty,cargo,ownerClientId,ownerClientName,sealNumbers,sealTypeId,sealTypeName,hazardClassId,hazardClassName,cargoItems,null,null,null,null);
     }
     public OrderContainerDetails(UUID containerId, String containerName, boolean empty, OrderCargoDetails cargo,
             UUID ownerClientId, String ownerClientName, String sealNumbers, UUID sealTypeId, String sealTypeName,
@@ -37,7 +40,7 @@ public record OrderContainerDetails(
             return new OrderContainerDetails(first.containerId(), first.containerName(), first.empty(),
                     items.isEmpty() ? null : items.getFirst(), first.ownerClientId(), first.ownerClientName(), first.sealNumbers(),
                     first.sealTypeId(), first.sealTypeName(), first.hazardClassId(), first.hazardClassName(), items,
-                    first.containerStatus(), first.taskId(), first.containerType());
+                    first.containerStatus(), first.taskId(), first.containerType(), first.zpu());
         }).toList();
     }
     public OrderContainerDetails(UUID containerId, String containerName, boolean empty, OrderCargoDetails cargo) {

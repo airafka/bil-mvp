@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { containerTypeLabel, type DangerProductOption, type ReferenceOption } from '../domain'
+import { containerTypeLabel, type DangerProductOption, type ReferenceOption, type WaybillZpu } from '../domain'
 import { netWeight, onlyEmptyContainers, productRows, selectWaybillContainer, type WaybillCarriageRow, type WaybillContainerRow, type WaybillFormState } from '../waybillForm'
 import { UiInput, UiSelect } from './FormControls'
 import { DisclosureChevron, type CompositionTab } from './WaybillCompositionTable'
@@ -23,6 +23,28 @@ const columns: Record<CompositionTab, string[]> = {
   cargo: ['Груз по ЕТСНГ', 'Масса брутто, кг', 'Класс опасности груза'],
 }
 const mass = (value?: number | null) => value == null ? '—' : value.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
+
+function SealEditor({ label, seals, typeList, onChange }: {
+  label: string; seals?: WaybillZpu[]; typeList: string; onChange: (seals: WaybillZpu[]) => void
+}) {
+  const blank = { zpu: '', zpuType: null }
+  const rows = seals?.length ? seals : [blank]
+  const update = (index: number, change: Partial<WaybillZpu>) =>
+    onChange(rows.map((seal, i) => i === index ? { ...seal, ...change } : seal))
+  return <div className="waybill-seals">
+    {rows.map((seal, index) => <div className="waybill-seal-row" key={index}>
+      <UiInput aria-label={`Номер ЗПУ ${index + 1} — ${label}`} maxLength={1000} value={seal.zpu}
+        onChange={e => update(index, { zpu: e.target.value })} />
+      <UiInput aria-label={`Тип ЗПУ ${index + 1} — ${label}`} list={typeList} value={seal.zpuType ?? ''}
+        onChange={e => update(index, { zpuType: e.target.value })} />
+      <button type="button" className="row-clear-button" aria-label={`Удалить ЗПУ ${index + 1} — ${label}`}
+        disabled={rows.length === 1 && !seal.zpu && !seal.zpuType}
+        onClick={() => onChange(rows.filter((_, i) => i !== index))}>×</button>
+    </div>)}
+    <button type="button" className="secondary-button" aria-label={`Добавить ЗПУ — ${label}`}
+      onClick={() => onChange([...rows, blank])}>+ ЗПУ</button>
+  </div>
+}
 
 export function WaybillDraftComposition({ tab, form, onChange, carriages, containers, cargoOptions, dangerProducts, sealTypes, disabled = false }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -92,10 +114,8 @@ export function WaybillDraftComposition({ tab, form, onChange, carriages, contai
           <td><UiInput aria-label={`Масса брутто ${label}`} inputMode="decimal" value={row.grossWeight} onChange={e => updateContainer(wagon.key, index, { grossWeight: e.target.value })} /></td>
           <td><UiInput aria-label={`Масса нетто ${label}`} inputMode="decimal" value={row.netWeightValue ?? netWeight(row) ?? ''} onChange={e => updateContainer(wagon.key, index, { netWeightValue: e.target.value })} /></td>
           <td>{mass(option?.loadCapacity)}</td>
-          <td><UiInput aria-label={`Номера ЗПУ ${label}`} maxLength={1000} value={row.sealNumbers ?? ''} onChange={e => updateContainer(wagon.key, index, { sealNumbers: e.target.value })} /></td>
-          <td><UiSelect aria-label={`Тип ЗПУ ${label}`} value={row.sealTypeId ?? ''} onChange={e => updateContainer(wagon.key, index, { sealTypeId: e.target.value })}>
-            <option value="" hidden disabled />{sealTypes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </UiSelect></td>
+          <td colSpan={2}><SealEditor label={label} seals={row.zpu} typeList={groupId + '-seal-types'}
+            onChange={zpu => updateContainer(wagon.key, index, { zpu })} /></td>
           <td className="registry-actions"><button type="button" className="row-clear-button" aria-label={`Удалить ${label}`} onClick={() => updateCarriage(wagon.key, item => ({ ...item, containers: item.containers.filter((_, i) => i !== index) }))}>×</button></td>
         </tr>)
       })
@@ -119,6 +139,9 @@ export function WaybillDraftComposition({ tab, form, onChange, carriages, contai
     })
   }
   return <fieldset className="waybill-hierarchy-editor" disabled={disabled} aria-label="Состав создаваемой накладной">
+    {tab === 'containers' && <datalist id={groupId + '-seal-types'}>
+      {sealTypes.map(item => <option key={item.id} value={item.name} />)}
+    </datalist>}
     {tab === 'wagons' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" onClick={addCarriage}>+ Добавить вагон</button></div>}
     {tab === 'cargo' && <div className="waybill-hierarchy-toolbar"><button type="button" className="outline-action-button" disabled={onlyEmptyContainers(form) || form.railwayCarriages.reduce((sum, row) => sum + row.containers.length, 0) !== 1} onClick={() => {
       onChange(current => ({ ...current, products: [...productRows(current), { etsngCodeId: '', weight: '' }] }))

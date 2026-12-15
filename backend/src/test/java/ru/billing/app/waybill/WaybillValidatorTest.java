@@ -71,6 +71,16 @@ class WaybillValidatorTest {
                 new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("5000"), cargo),
                 new WaybillContainerRequest(UUID.randomUUID(), new BigDecimal("6000"), UUID.randomUUID()))))), "SINGLE_WAYBILL_CARGO");
     }
+    @Test void rejectsAmbiguousOrIncompleteLegacySealFields() {
+        var containerId = UUID.randomUUID();
+        var weight = new BigDecimal("3200");
+        var typeId = UUID.randomUUID();
+        assertError(request(new WaybillContainerRequest(containerId, weight, null, null, "001", typeId,
+                null, null, List.of(new WaybillZpu("002", "Другой тип")))), "WAYBILL_ZPU_CONFLICT");
+        assertError(request(new WaybillContainerRequest(containerId, weight, null, null, " , ; ", typeId)),
+                "SEAL_NUMBERS_REQUIRED");
+    }
+
     private CreateWaybillRequest request(WaybillContainerRequest container) {
         return new CreateWaybillRequest(null, 1, 2, "P", List.of(new WaybillRailwayCarriageRequest(UUID.randomUUID(), List.of(container))));
     }

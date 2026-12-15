@@ -34,7 +34,6 @@ public class WaybillGenerationService {
         jdbc.execute("select pg_advisory_xact_lock(1743125938)");
         UUID cargo=required("select id from etsng_code where split_part(code,' ',1)='011005'", "Груз Пшеница (011005) отсутствует");
         UUID danger=required("select dp.id from danger_product dp join danger_class dc on dc.id=dp.danger_class_id where dp.identifier=-1 and dc.code='Неопасный груз'", "Класс Неопасный груз отсутствует");
-        UUID seal=required("select id from seal_type where code='Иностранное ЗПУ'", "Тип Иностранное ЗПУ отсутствует");
         var platforms = jdbc.query("""
                 select c.id, right(t.code, 2)::integer as length, c.lifting_capacity, c.model_id is not null as has_model,
                        not exists (select 1 from waybill_railway_carriage w where w.railway_carriage_id=c.id) as available
@@ -58,8 +57,8 @@ public class WaybillGenerationService {
                     + (NET_WEIGHT_20 + TARE_WEIGHT) * twentyOnWagon;
             UUID wagon = allocatePlatform(available, platforms, length, grossWeight);
             var containers = new ArrayList<WaybillContainerRequest>(2);
-            for (int i = 0; i < fortyOnWagon; i++) containers.add(container(false, seal, nextSeal++));
-            for (int i = 0; i < twentyOnWagon; i++) containers.add(container(true, seal, nextSeal++));
+            for (int i = 0; i < fortyOnWagon; i++) containers.add(container(false, nextSeal++));
+            for (int i = 0; i < twentyOnWagon; i++) containers.add(container(true, nextSeal++));
             carriages.add(new WaybillRailwayCarriageRequest(wagon, containers));
             forty -= fortyOnWagon;
             twenty -= twentyOnWagon;
@@ -82,11 +81,12 @@ public class WaybillGenerationService {
         return wagon;
     }
 
-    private WaybillContainerRequest container(boolean twenty,UUID seal,int sealNumber) {
+    private WaybillContainerRequest container(boolean twenty, int sealNumber) {
         UUID id=UUID.randomUUID();
         jdbc.update("insert into container(id,code,weight,container_type,lifting_capacity) values (?,?,?,?,?)",id,nextContainerNumber(),TARE_WEIGHT,twenty?"STANDARD_20":"STANDARD_40",twenty?27280:29300);
         BigDecimal net=BigDecimal.valueOf(twenty?NET_WEIGHT_20:NET_WEIGHT_40);
-        return new WaybillContainerRequest(id,net.add(BigDecimal.valueOf(TARE_WEIGHT)),null,null,String.format(Locale.ROOT,"%07d",sealNumber),seal,net);
+        var seal = new WaybillZpu(String.format(Locale.ROOT, "%07d", sealNumber), "Иностранное ЗПУ");
+        return new WaybillContainerRequest(id, net.add(BigDecimal.valueOf(TARE_WEIGHT)), null, null, null, null, net, null, List.of(seal));
     }
     private String nextContainerNumber() {
         // Generation holds the advisory lock. Each new container reserves its serial by insertion.

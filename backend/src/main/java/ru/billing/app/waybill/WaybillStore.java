@@ -1,6 +1,8 @@
 package ru.billing.app.waybill;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,13 +43,10 @@ public class WaybillStore {
                 String owner = container.owner();
                 jdbc.update("insert into waybill_container (id, waybill_railway_carriage_id, container_id, weight, net_weight, owner) values (?, ?, ?, ?, ?, ?)",
                         containerRowId, carriageId, container.containerId(), container.grossWeight(), net, owner);
-                UUID sealTypeId = container.sealTypeId();
-                if (container.sealNumbers() != null) {
-                    for (String zpu : container.sealNumbers().split("[,;\\r\\n]+")) {
-                        if (!zpu.isBlank()) jdbc.update("insert into waybill_zpu(id, waybill_container_id, zpu, zpu_type) values (?, ?, ?, ?)",
-                                UUID.randomUUID(), containerRowId, zpu.trim(), sealTypeId);
-                    }
-                } else if (sealTypeId != null) throw error("SEAL_NUMBERS_REQUIRED", "Укажите номер ЗПУ для выбранного типа");
+                for (WaybillZpu seal : seals(container)) {
+                    jdbc.update("insert into waybill_zpu(id, waybill_container_id, zpu, zpu_type) values (?, ?, ?, ?)",
+                            UUID.randomUUID(), containerRowId, seal.zpu(), seal.zpuType());
+                }
             }
         }
         var goods = request.products().stream().filter(p -> !emptyCode.equals(p.etsngCodeId())).toList();
@@ -62,6 +61,16 @@ public class WaybillStore {
         }
         if (hasEmptyContainer) insertProduct(id, new WaybillProductRequest(emptyCode, BigDecimal.ZERO, null), BigDecimal.ZERO);
         return new CreatedWaybillResponse(id, number);
+    }
+
+    private List<WaybillZpu> seals(WaybillContainerRequest container) {
+        if (container.zpu() != null) return container.zpu();
+        if (container.sealNumbers() == null) return List.of();
+        // Older clients send a delimited list of numbers and a single reference.
+        String type = container.sealTypeId() == null ? null : jdbc.queryForObject(
+                "select code from seal_type where id = ?", String.class, container.sealTypeId());
+        return Arrays.stream(container.sealNumbers().split("[,;\\r\\n]+"))
+                .filter(number -> !number.isBlank()).map(number -> new WaybillZpu(number, type)).toList();
     }
 
     private void insertProduct(UUID waybillId, WaybillProductRequest product, BigDecimal weight) {

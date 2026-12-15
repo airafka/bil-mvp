@@ -10,6 +10,13 @@ it('uses the receipt default owner instead of the waybill owner string and carri
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ownerClientId:'owner',ownerClientName:'Выбранный собственник',hazardClassId:'hazard',sealNumbers:'0001',empty:false})
 })
+it('keeps every number paired with its own type when a waybill is selected', () => {
+  const zpu = [{ zpu: '001', zpuType: 'закрутка' }, { zpu: '002', zpuType: 'Иностранное ЗПУ' }]
+  const source = { ...bill.containers![0], zpu }
+  const rows = receivingWaybillRows([{ ...bill, railwayCarriages: [{ id: 'wagon', number: '1', containers: [source] }] }], undefined, [])
+  expect(rows).toHaveLength(1)
+  expect(rows[0].zpu).toEqual(zpu)
+})
 it('carries the warehouse status for each container selected from a railway waybill', () => {
   const source = bill.containers![0]
   const wagon = {

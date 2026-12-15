@@ -9,6 +9,10 @@
 .waybill-draft-table .waybill-hierarchy-number { width: 300px; }
 .waybill-draft-cargo .waybill-hierarchy-number { width: 380px; }
 .waybill-draft-table .ui-control { width: 100%; min-width: 0; }
+.waybill-seals { display: grid; justify-items: start; gap: 6px; }
+.waybill-seal-row { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px; align-items: center; gap: 8px; }
+.waybill-seal-row .row-clear-button { width: 24px; }
+.waybill-seals .secondary-button { padding: 3px 8px; min-height: 24px; }
 .waybill-draft-table :is(td, th) { overflow-wrap: anywhere; }
 .waybill-hierarchy-view { min-width: 0; }
 .waybill-hierarchy-view > .stepper { margin: 0 0 16px; }

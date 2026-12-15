@@ -23,7 +23,7 @@ async function fixture(twenty=4,forty=0){
  const audit=()=>Number(sql("select count(*) from waybill_container_relocation where waybill_id in ('"+f.ids.join("','")+"')"));
  const identity=()=>json("select json_agg(t order by t.id) from (select wc.id,rc.waybill_id,wc.container_id,wc.weight,wc.net_weight,wc.owner,wc.owner_container_id,(select json_agg(z order by z.id) from waybill_zpu z where z.waybill_container_id=wc.id) as seals,(select json_agg(p order by p.id) from waybill_product p where p.waybill_id=rc.waybill_id) as products from waybill_container wc join waybill_railway_carriage rc on rc.id=wc.waybill_railway_carriage_id where rc.waybill_id in ('"+f.ids.join("','")+"'))t");
  // Give the first container a seal so the preservation assertion covers its child records too.
- const sealType=sql('select id from seal_type order by id limit 1');sql("insert into waybill_zpu(id,waybill_container_id,zpu,zpu_type) values(gen_random_uuid(),'"+first.rowId+"','0012345','"+sealType+"')");
+ sql("insert into waybill_zpu(id,waybill_container_id,zpu,zpu_type) values(gen_random_uuid(),'"+first.rowId+"','0012345','Иностранное ЗПУ'),(gen_random_uuid(),'"+first.rowId+"','0007654','закрутка')");
  const before=identity();assert.equal((await save(l,{[first.rowId]:other.wagonId},409)).code,'WAGON_CAPACITY_EXCEEDED');assert.equal(audit(),0);assert.deepEqual(identity(),before);
  const swapped=await save(l,{[first.rowId]:other.wagonId,[other.rowId]:first.wagonId});assert.equal(audit(),2);assert.deepEqual(identity(),before);
  assert.equal(swapped.containers.find(c=>c.rowId===first.rowId).waybillNumber,first.waybillNumber);assert.equal(swapped.containers.find(c=>c.rowId===first.rowId).wagonId,other.wagonId);

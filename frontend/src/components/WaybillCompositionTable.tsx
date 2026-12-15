@@ -1,6 +1,13 @@
 import { containerTypeLabel } from '../domain'
 import { useId, useState, type ReactNode } from 'react'
-import type { OrderWaybillProductDetails, WaybillCarriageSummary, WaybillContainerSummary, WaybillProductSummary } from '../domain'
+import type { OrderWaybillProductDetails, ReceivingContainerAttributes, WaybillCarriageSummary, WaybillContainerSummary, WaybillProductSummary } from '../domain'
+
+export function WaybillZpuColumn({ row, field }: { row: ReceivingContainerAttributes; field: 'zpu' | 'zpuType' }) {
+  if (!row.zpu) return (field === 'zpu' ? row.sealNumbers : row.sealTypeName) || '—'
+  if (!row.zpu.length) return '—'
+  return row.zpu.map((seal, index) => <span className="waybill-zpu-value" key={index}
+    title={seal[field] || undefined}>{seal[field] || '—'}</span>)
+}
 
 export type CompositionTab = 'wagons' | 'containers' | 'cargo'
 export type CompositionWaybill = {
@@ -40,7 +47,8 @@ export function WaybillCompositionTable({ waybills, tab, draft = false, wagonAtt
     </td>)}</tr>
   }
   function containers(rows: WaybillContainerSummary[], key: string) {
-    return rows.map(item => cells([item.number, item.type ? containerTypeLabel(item.type) : '—', weight(item.tareWeight), weight(item.grossWeight), ...(showNetWeight ? [weight(item.netWeight)] : []), item.loadCapacity == null ? '—' : weight(item.loadCapacity), item.sealNumbers || '—', item.sealTypeName || '—'], `${key}-${item.containerId}`))
+    return rows.map(item => cells([item.number, item.type ? containerTypeLabel(item.type) : '—', weight(item.tareWeight), weight(item.grossWeight), ...(showNetWeight ? [weight(item.netWeight)] : []), item.loadCapacity == null ? '—' : weight(item.loadCapacity),
+      <WaybillZpuColumn row={item} field="zpu" />, <WaybillZpuColumn row={item} field="zpuType" />], `${key}-${item.containerId}`))
   }
   function empty(text: string, key: string) { return <tr key={key}><td colSpan={columns.length} className="composition-empty">{text}</td></tr> }
 

@@ -19,10 +19,10 @@ export function RailwayReceivingHierarchy({waybills,containers,defaultOwnerId,on
       return {...row,key:source.containerId,containerId:source.containerId,name:source.number,
         containerStatus:row?.containerStatus ?? source.containerStatus ?? 'DEPARTED',
         empty:source.netWeight===0,readOnly:!row,
-        sealNumbers:source.sealNumbers,sealTypeName:source.sealTypeName,
+        zpu:source.zpu,sealNumbers:source.sealNumbers,sealTypeName:source.sealTypeName,
         hazardClassName:[...new Set(bill.products.map(p=>p.hazardClassName).filter(Boolean))].join(', ') || null,
         containerType:source.type,loadCapacity:source.loadCapacity,tareWeight:source.tareWeight,grossWeight:source.grossWeight}
     })
   }))}))
-  return <section className="form-section composition-section" aria-label="КТК по накладным и вагонам"><OrderContainerTable rows={groups.flatMap(group=>group.children?.flatMap(wagon=>wagon.rows)??group.rows)} groups={groups} onBulkOwnerChange={onBulkOwnerChange} bulkOwnerDisabled={bulkOwnerDisabled} bulkOwnerActionTarget={bulkOwnerActionTarget} attributesReadOnly showPhysicalAttributes columnWidths={[44,136,128,80,88,140,144,84,76,80,112,108]} defaultOwnerId={defaultOwnerId} onChange={onChange}/></section>
+  return <section className="form-section composition-section" aria-label="КТК по накладным и вагонам"><OrderContainerTable rows={groups.flatMap(group=>group.children?.flatMap(wagon=>wagon.rows)??group.rows)} groups={groups} onBulkOwnerChange={onBulkOwnerChange} bulkOwnerDisabled={bulkOwnerDisabled} bulkOwnerActionTarget={bulkOwnerActionTarget} attributesReadOnly showPhysicalAttributes columnWidths={[44,136,128,80,88,140,144,108,144,80,112,108]} defaultOwnerId={defaultOwnerId} onChange={onChange}/></section>
 }

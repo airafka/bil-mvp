@@ -9,7 +9,7 @@ import type { ContainerStockLookup } from '../containerStock'
 import { ContainerStatusBadge } from './ContainerStatusBadge'
 import { UiInput, UiSelect } from './FormControls'
 import './OrderContainerTable.css'
-import { DisclosureChevron } from './WaybillCompositionTable'
+import { DisclosureChevron, WaybillZpuColumn } from './WaybillCompositionTable'
 
 export type ContainerTableRow = ReceivingContainerAttributes & {
   key: string
@@ -132,8 +132,8 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
       <td className="container-number-cell">{onSelect&&rowSelecting?<UiSelect aria-label={'Номер КТК — строка '+(index+1)} value={row.containerId} onChange={event=>onSelect(row.key,event.target.value)}><option value="" hidden disabled />{options.map(option=><option key={option.id} value={option.id} disabled={row.containerId!==option.id&&(selectedIds??rows.map(item=>item.containerId)).includes(option.id)}>{option.name}</option>)}</UiSelect>:<span>{row.name}</span>}</td>
       {showPhysicalAttributes&&<><td>{row.containerType?containerTypeLabel(row.containerType):'—'}</td><td>{mass(row.tareWeight)}</td><td>{mass(row.grossWeight)}</td><td>{mass(row.loadCapacity)}</td></>}
       <td>{rowEditing&&!ownerReadOnly?select(row,'ownerClientId','Собственник КТК',references[0],row.ownerClientName):<span className="container-readonly" title={ownerName||undefined}>{ownerName||(liveOwner&&row.containerId?(loading?'Загрузка…':stockError?'Не удалось обновить':'—'):'—')}</span>}</td>
-      <td>{rowEditing&&!attributesReadOnly?<UiInput aria-label={'Номера ЗПУ — '+row.name} disabled={!row.containerId} value={row.sealNumbers??''} maxLength={1000} placeholder="Введите номера" onChange={event=>onChange?.(row.key,{sealNumbers:event.target.value})}/>:row.sealNumbers||'—'}</td>
-      <td>{rowEditing&&!attributesReadOnly?select(row,'sealTypeId','Тип ЗПУ',references[1],row.sealTypeName):row.sealTypeName||'—'}</td>
+      <td>{rowEditing&&!attributesReadOnly?<UiInput aria-label={'Номера ЗПУ — '+row.name} disabled={!row.containerId} value={row.sealNumbers??''} maxLength={1000} placeholder="Введите номера" onChange={event=>onChange?.(row.key,{sealNumbers:event.target.value})}/>:<WaybillZpuColumn row={row} field="zpu" />}</td>
+      <td>{rowEditing&&!attributesReadOnly?select(row,'sealTypeId','Тип ЗПУ',references[1],row.sealTypeName):<WaybillZpuColumn row={row} field="zpuType" />}</td>
 
       {!showPhysicalAttributes&&dangerCell}
       <td className="container-empty-cell"><UiInput type="checkbox" aria-label={'Порожний — '+(row.name||'строка '+(index+1))} checked={row.empty} disabled={!row.containerId||!allowEmptyEdit||row.readOnly||!!selectableKeys&&!selectableKeys.includes(row.key)} onChange={event=>onChange?.(row.key,{empty:event.target.checked})}/></td>

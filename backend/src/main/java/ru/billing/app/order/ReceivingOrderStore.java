@@ -1,5 +1,6 @@
 package ru.billing.app.order;
 
+import ru.billing.app.waybill.WaybillZpu;
 import static ru.billing.app.order.OrderRowMapper.container;
 import static ru.billing.app.order.OrderRowMapper.summary;
 import static ru.billing.app.order.OrderRowMapper.terminalArea;
@@ -216,7 +217,7 @@ public class ReceivingOrderStore {
         return jdbcTemplate.query("""
             select distinct wc.id as task_id, c.container_type, wc.container_id, c.code as container_name, wc.net_weight=0 as empty,
               wc.owner_container_id as owner_container_id,
-              owner.name as owner_container_name,wc.seal_numbers,wc.seal_type_id,wc.seal_type_name,
+              owner.name as owner_container_name,wc.seal_numbers,wc.seal_type_id,wc.seal_type_name, wc.zpu,
               hazard.danger_class_id,hc.code as danger_class_name,
               null::uuid as etsng_code_id,null::text as etsng_code_name,null::numeric as wight_net,coalesce(stock.status,'DEPARTED') as container_status
             from receiving_order r join waybill w on w.receiving_order_id=r.id
@@ -230,7 +231,7 @@ public class ReceivingOrderStore {
               where wp.waybill_id=w.id and wp.etsng_code_id <> empty_container_etsng_id()) hazard on wc.net_weight > 0
             left join danger_class hc on hc.id=hazard.danger_class_id
             where r.id=? order by c.code
-            """, (rs,n)->container(rs),id);
+            """, (rs,n)->container(rs, WaybillZpu.read(rs)),id);
     }
 
     public void updateContainerAttributes(UUID id, UpdateOrderContainersRequest request) {
@@ -355,7 +356,7 @@ public class ReceivingOrderStore {
         jdbcTemplate.query(
                 """
                 select wc.waybill_railway_carriage_id, wc.container_id, c.code as container_number, c.container_type as container_type, c.lifting_capacity, wc.weight as gross_weight, c.weight as tare_weight, wc.net_weight as net_weight, p.etsng_code_id, e.code as etsng_name, wc.owner_container_id, wc.owner_container_name, wc.owner, task.status as task_status, stock.status as stock_status,
-                       wc.seal_numbers, wc.seal_type_id, wc.seal_type_name
+                       wc.seal_numbers, wc.seal_type_id, wc.seal_type_name, wc.zpu
                   from waybill_container_details wc
                   join waybill_container task on task.id=wc.id
                   left join container_owner_current stock on stock.container_id=wc.container_id
@@ -384,7 +385,8 @@ public class ReceivingOrderStore {
                                 resultSet.getBigDecimal("gross_weight"), resultSet.getBigDecimal("tare_weight"), resultSet.getBigDecimal("net_weight"),
                                 resultSet.getObject("etsng_code_id", UUID.class), resultSet.getString("etsng_name"),
                                 resultSet.getObject("owner_container_id", UUID.class), resultSet.getString("owner_container_name"),
-                                resultSet.getString("seal_numbers"), resultSet.getObject("seal_type_id", UUID.class), resultSet.getString("seal_type_name"), resultSet.getString("container_type"), resultSet.getBigDecimal("lifting_capacity"), resultSet.getString("owner"), resultSet.getString("task_status"), resultSet.getString("stock_status")
+                                resultSet.getString("seal_numbers"), resultSet.getObject("seal_type_id", UUID.class), resultSet.getString("seal_type_name"), resultSet.getString("container_type"), resultSet.getBigDecimal("lifting_capacity"), resultSet.getString("owner"), resultSet.getString("task_status"), resultSet.getString("stock_status"),
+                                WaybillZpu.read(resultSet)
                         )),
                 orderId
         );

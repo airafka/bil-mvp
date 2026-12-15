@@ -1,5 +1,6 @@
 package ru.billing.app.order;
 
+import ru.billing.app.waybill.WaybillZpu;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -30,6 +31,10 @@ final class OrderRowMapper {
     }
 
     static OrderContainerDetails container(ResultSet row) throws SQLException {
+        return container(row, null);
+    }
+
+    static OrderContainerDetails container(ResultSet row, List<WaybillZpu> zpu) throws SQLException {
         UUID etsngCodeId = row.getObject("etsng_code_id", UUID.class);
         OrderCargoDetails cargo = etsngCodeId == null ? null : new OrderCargoDetails(
                 etsngCodeId, row.getString("etsng_code_name"), row.getBigDecimal("wight_net")
@@ -44,7 +49,7 @@ final class OrderRowMapper {
                 row.getObject("seal_type_id", UUID.class), row.getString("seal_type_name"),
                 row.getObject("danger_class_id", UUID.class), row.getString("danger_class_name"),
                 cargo == null ? List.of() : List.of(cargo), row.getString("container_status"),
-                row.getObject("task_id", UUID.class), row.getString("container_type")
+                row.getObject("task_id", UUID.class), row.getString("container_type"), zpu
         );
     }
 

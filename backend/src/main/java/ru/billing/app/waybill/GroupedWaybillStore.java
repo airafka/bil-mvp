@@ -228,7 +228,7 @@ public class GroupedWaybillStore {
         jdbcTemplate.query("""
                 select w.id as waybill_id, rc.id as carriage_id, wc.container_id, c.code as container_number, c.container_type as container_type, c.lifting_capacity,
                        wc.weight as gross_weight, c.weight as tare_weight, wc.net_weight as net_weight, p.etsng_code_id, e.code as etsng_name, wc.owner_container_id, wc.owner_container_name, wc.owner, task.status as task_status, stock.status as stock_status,
-                       wc.seal_numbers, wc.seal_type_id, wc.seal_type_name
+                       wc.seal_numbers, wc.seal_type_id, wc.seal_type_name, wc.zpu
                 from waybill_container_details wc
                   join waybill_container task on task.id=wc.id
                   left join container_owner_current stock on stock.container_id=wc.container_id
@@ -248,7 +248,8 @@ public class GroupedWaybillStore {
                                 rs.getBigDecimal("gross_weight"), rs.getBigDecimal("tare_weight"), rs.getBigDecimal("net_weight"),
                                 rs.getObject("etsng_code_id", UUID.class), rs.getString("etsng_name"),
                                 rs.getObject("owner_container_id", UUID.class), rs.getString("owner_container_name"),
-                                rs.getString("seal_numbers"), rs.getObject("seal_type_id", UUID.class), rs.getString("seal_type_name"), rs.getString("container_type"), rs.getBigDecimal("lifting_capacity"), rs.getString("owner"), rs.getString("task_status"), rs.getString("stock_status"));
+                                rs.getString("seal_numbers"), rs.getObject("seal_type_id", UUID.class), rs.getString("seal_type_name"), rs.getString("container_type"), rs.getBigDecimal("lifting_capacity"), rs.getString("owner"), rs.getString("task_status"), rs.getString("stock_status"),
+                                WaybillZpu.read(rs));
                     byWaybill.computeIfAbsent(rs.getObject("waybill_id", UUID.class), key -> new ArrayList<>()).add(container);
                     byCarriage.computeIfAbsent(rs.getObject("carriage_id", UUID.class), key -> new ArrayList<>()).add(container);
                 }, filter.parameters().toArray());

@@ -167,7 +167,10 @@ export type OrderCargoDetails = {
   weight: number
 }
 
+export type WaybillZpu = { zpu: string; zpuType?: string | null }
+
 export type ReceivingContainerAttributes = {
+  zpu?: WaybillZpu[]
   ownerClientId?: string | null
   ownerClientName?: string | null
   sealNumbers?: string | null

@@ -1,6 +1,7 @@
-import type { ReferenceOption } from './domain'
+import type { ReferenceOption, WaybillZpu } from './domain'
 
-export type WaybillContainerRow = Pick<import('./domain').ReceivingContainerAttributes, 'sealNumbers' | 'sealTypeId'> & {
+export type WaybillContainerRow = {
+  zpu?: WaybillZpu[]
   owner?: string
   containerId: string
   grossWeight: string
@@ -22,7 +23,7 @@ export type CreateWaybillPayload = {
   hazardClassId?: string | null
   etsngCodeId: string | null
   receivingOrderId: string | null; departureStation: number; destinationStation: number; payer: string
-  railwayCarriages: Array<{ railwayCarriageId: string; containers: Array<{ containerId: string; grossWeight: string; netWeight: string }> }>
+  railwayCarriages: Array<{ railwayCarriageId: string; containers: Array<{ containerId: string; grossWeight: string; netWeight: string; zpu?: WaybillZpu[] }> }>
 }
 export const initialWaybillFormState: WaybillFormState = {
   etsngCodeId: '', receivingOrderId: '', departureStation: '', destinationStation: '', payer: '', railwayCarriages: [],
@@ -73,6 +74,9 @@ export function validateWaybillStep(state: WaybillFormState, step: number): stri
       if (!container.containerId) errors.push(`Выберите ${label}`)
       else if (containers.has(container.containerId)) errors.push('КТК не может повторяться в накладной')
       containers.add(container.containerId)
+      container.zpu?.forEach((seal, index) => {
+        if (seal.zpuType?.trim() && !seal.zpu.trim()) errors.push(`${label}: укажите номер ЗПУ в строке ${index + 1}`)
+      })
       const gross = massInGrams(container.grossWeight), tare = massInGrams(container.tareWeight)
       if (gross === null || gross <= 0n) errors.push(`${label}: укажите положительную массу брутто с точностью до 0,001 кг`)
       else if (tare === null || tare <= 0n) errors.push(`${label}: в справочнике отсутствует масса тары`)
@@ -109,8 +113,8 @@ export function buildWaybillPayload(state: WaybillFormState): CreateWaybillPaylo
         grossWeight: row.grossWeight.trim().replace(',', '.'),
         netWeight: netWeight(row) ?? '',
         ...(row.owner?.trim() ? { owner: row.owner.trim() } : {}),
-        ...(row.sealNumbers?.trim() ? { sealNumbers: row.sealNumbers.trim() } : {}),
-        ...(row.sealTypeId ? { sealTypeId: row.sealTypeId } : {}),
+        ...(row.zpu && { zpu: row.zpu.filter(seal => seal.zpu.trim() || seal.zpuType?.trim())
+          .map(seal => ({ zpu: seal.zpu.trim(), zpuType: seal.zpuType?.trim() || null })) }),
       })),
     })),
   }
