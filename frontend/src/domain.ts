@@ -170,7 +170,8 @@ export type OrderCargoDetails = {
   hazardClassName?: string | null
   etsngCodeId: string
   etsngCodeName: string
-  weight: number
+  wightGross: number
+  wightNet?: number | null
 }
 
 export type WaybillZpu = { zpu: string; sealTypeId?: string | null; zpuType?: string | null }

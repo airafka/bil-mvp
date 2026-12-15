@@ -16,7 +16,7 @@ import type {
 } from './domain'
 
 export type SelectedContainerCargo = { etsngCodeId: string; weight: string; hazardClassId?: string | null }
-type CargoPayload = { etsngCodeId: string; weight: number; hazardClassId?: string }
+type CargoPayload = { etsngCodeId: string; wightGross: number; hazardClassId?: string }
 
 export type SelectedContainer = import('./domain').ReceivingContainerAttributes & {
   id: string
@@ -341,7 +341,7 @@ export function buildPayload(
 export function containerPayload(container: SelectedContainer, railwayShipping = false): CreateOrderPayload['containers'][number] {
   const items = container.empty ? [] : containerCargoItems(container).map(item => ({
     etsngCodeId: item.etsngCodeId,
-    weight: Number(item.weight.replace(',', '.')),
+    wightGross: Number(item.weight.replace(',', '.')),
     ...(item.hazardClassId ? { hazardClassId: item.hazardClassId } : {}),
   }))
   return {

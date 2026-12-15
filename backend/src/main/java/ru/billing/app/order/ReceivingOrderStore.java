@@ -185,7 +185,7 @@ public class ReceivingOrderStore {
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        oc.owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
                        item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
-                       item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
+                       item.etsng_code_id, e.code as etsng_code_name, item.wight_gross, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                 from receiving_order_container oc
                 join container c on c.id = oc.container_id
                 left join container_owner_current stock on stock.container_id = oc.container_id
@@ -219,7 +219,7 @@ public class ReceivingOrderStore {
             select distinct wc.id as task_id, c.container_type, wc.container_id, c.code as container_name, wc.net_weight=0 as empty,
               wc.owner_container_id as owner_container_id,
               owner.name as owner_container_name,wc.seal_numbers,wc.seal_type_id,wc.seal_type_name, wc.zpu,
-              null::uuid as etsng_code_id,null::text as etsng_code_name,null::numeric as wight_net,coalesce(stock.status,'DEPARTED') as container_status
+              null::uuid as etsng_code_id,null::text as etsng_code_name,null::numeric as wight_gross,null::numeric as wight_net,coalesce(stock.status,'DEPARTED') as container_status
             from receiving_order r join waybill w on w.receiving_order_id=r.id
             join waybill_railway_carriage rc on rc.waybill_id=w.id
             join waybill_container_details wc on wc.waybill_railway_carriage_id=rc.id

@@ -46,7 +46,10 @@ const available = sql(`select c.id from container c left join container_owner o 
 assert.equal(available.length, 2, 'Expected two available standard 20-foot containers to receive')
 const [emptyId, loadedId] = available.map(id => id.trim())
 const empty = { containerId: emptyId, empty: true }
-const realItems = [ { etsngCodeId: codes[0].id, weight: 123.5 }, { etsngCodeId: codes[1].id, weight: 37.25 } ]
+const realItems = [
+  { etsngCodeId: codes[0].id, wightGross: 123.501, wightNet: 100.125 },
+  { etsngCodeId: codes[1].id, weight: 37.25 }, // legacy gross field, net remains unknown
+]
 const loaded = { containerId: loadedId, empty: false, cargoItems: realItems }
 const common = { clientId: contract.clientId, contractId: contract.id, terminalAreaId: area.id, transportType: 'VEHICLE' }
 const clock = await api('/api/application-clock')
@@ -62,7 +65,7 @@ function assertEmpty(kind, row) {
   assert.deepEqual(row.cargoItems, [])
   assert.match(row.taskId, /^[\da-f-]{36}$/)
   const table = kind + '_order_container'
-  assert.equal(sql(`select count(*)=1 and bool_and(etsng_code_id=empty_container_etsng_id() and wight_net=0)
+  assert.equal(sql(`select count(*)=1 and bool_and(etsng_code_id=empty_container_etsng_id() and wight_gross=0 and wight_net is null and danger_class_id is null)
     from ${table}_item where ${table}_id='${row.taskId}'`), 't', 'Expected exactly one zero-weight marker')
 }
 function assertComposition(kind, rows) {
@@ -72,7 +75,14 @@ function assertComposition(kind, rows) {
   assert.equal(physical.empty, false)
   assert.equal(physical.cargoItems.length, 2)
   for (const item of realItems) {
-    assert.equal(physical.cargoItems.find(c => c.etsngCodeId === item.etsngCodeId)?.weight, item.weight)
+    const saved = physical.cargoItems.find(c => c.etsngCodeId === item.etsngCodeId)
+    const gross = item.wightGross ?? item.weight
+    assert.equal(saved.wightGross, gross)
+    assert.equal(saved.weight, gross)
+    assert.equal(saved.wightNet ?? null, item.wightNet ?? null)
+    const table = kind + '_order_container'
+    assert.equal(sql(`select wight_gross = ${gross} and wight_net is not distinct from ${item.wightNet ?? 'null'}
+      from ${table}_item where ${table}_id='${physical.taskId}' and id='${saved.id}'`), 't')
   }
   assert.ok(realItems.some(item => item.etsngCodeId === physical.cargo.etsngCodeId))
 }
@@ -87,6 +97,10 @@ const departure = await api(shippingPath, 'POST', { ...shipping, containers: [em
 assertComposition('shipping', (await api(shippingPath + '/' + departure.id)).containers)
 const train = await api(shippingPath, 'POST', rail([empty, loaded]), 201)
 assertComposition('shipping', (await api(shippingPath + '/' + train.id)).railwayCarriages[0].containers)
+
+const missingGross = { ...loaded, cargoItems: [{ etsngCodeId: codes[0].id, wightNet: 50 }] }
+await api(receivingPath, 'POST', { ...receiving, containers: [missingGross] }, 400)
+await api(shippingPath, 'POST', rail([missingGross]), 400)
 
 const invalid = { ...loaded, cargoItems: [...realItems, { etsngCodeId: markerId, weight: 10 }] }
 for (const [url, body] of [[receivingPath, { ...receiving, containers: [invalid] }],
@@ -118,4 +132,4 @@ for (let attempt = 0; attempt < 2; attempt++) {
 const actualRows = (await api(shippingPath + '/' + plan.id)).containers
 assert.equal(actualRows.length, 1)
 assertEmpty('shipping', actualRows[0])
-console.log('Passed: receiving, numbered vehicle and railway shipping, draft addition, mixed cargo validation, duplicate TOS LOAD_FINISH.')
+console.log('Passed: independent gross/net weights, receiving, numbered vehicle and railway shipping, draft addition, mixed cargo validation, duplicate TOS LOAD_FINISH.')

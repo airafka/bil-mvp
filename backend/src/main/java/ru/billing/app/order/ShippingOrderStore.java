@@ -262,7 +262,7 @@ public class ShippingOrderStore {
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
                        item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
-                       item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
+                       item.etsng_code_id, e.code as etsng_code_name, item.wight_gross, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                   from shipping_order_container oc
                   join container c on c.id = oc.container_id
                   left join shipping_order so on so.id = oc.shipping_order_id
@@ -288,7 +288,7 @@ public class ShippingOrderStore {
                        oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name,
                        seals.zpu, seals.seal_numbers, st.id as seal_type_id, st.code as seal_type_name, item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
-                       item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
+                       item.etsng_code_id, e.code as etsng_code_name, item.wight_gross, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                   from shipping_order_railway_carriage sorc
                   join railway_carriage rc on rc.id = sorc.railway_carriage_id
                   left join railway_carriage_owner current_wagon on current_wagon.railway_carriage_id=rc.id

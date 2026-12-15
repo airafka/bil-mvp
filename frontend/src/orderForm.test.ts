@@ -182,7 +182,7 @@ describe('order form state', () => {
         {
           containerId: 'container-1',
           empty: false,
-          cargo: { etsngCodeId: 'cargo-1', weight: 24500.125 },
+          cargo: { etsngCodeId: 'cargo-1', wightGross: 24500.125 },
         },
         { containerId: 'container-2', empty: true, cargo: null },
       ],
@@ -250,14 +250,14 @@ describe('order form state', () => {
         {
           railwayCarriageId: 'carriage-1',
           containers: [
-            { containerId: 'container-1', empty: false, cargo: { etsngCodeId: 'cargo-1', weight: 24500.125 } },
+            { containerId: 'container-1', empty: false, cargo: { etsngCodeId: 'cargo-1', wightGross: 24500.125 } },
             { containerId: 'container-2', empty: true, cargo: null },
           ],
         },
         {
           railwayCarriageId: 'carriage-2',
           containers: [
-            { containerId: 'container-3', empty: false, cargo: { etsngCodeId: 'cargo-1', weight: 24500.125 } },
+            { containerId: 'container-3', empty: false, cargo: { etsngCodeId: 'cargo-1', wightGross: 24500.125 } },
           ],
         },
       ],
@@ -387,7 +387,7 @@ describe('vehicle cargo rows', () => {
     for (const kind of ['receiving', 'shipping'] as const) {
       expect(validateStep(state, 3, kind)).toEqual([])
       expect(buildPayload(state, kind).containers[0].cargoItems).toEqual([
-        { etsngCodeId: 'cargo-1', weight: 12.345 }, { etsngCodeId: 'cargo-2', weight: 67 },
+        { etsngCodeId: 'cargo-1', wightGross: 12.345 }, { etsngCodeId: 'cargo-2', wightGross: 67 },
       ])
     }
   })

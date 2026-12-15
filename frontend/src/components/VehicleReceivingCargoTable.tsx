@@ -35,7 +35,7 @@ export function VehicleReceivingCargoTable({ containers, wagonNames, hazardOptio
           </tr>
           {open && container.items.map((item, cargoIndex) => {
             const parts = item.etsngCodeName.match(/^(\d{6})\s*(?:[—–-]\s*)?(.*)$/)
-            return <tr key={item.id ?? cargoIndex} className="composition-item"><td><span className="composition-value">{parts?.[1] || item.etsngCodeName}</span></td><td>{parts?.[2] || '—'}</td><td>{item.weight.toLocaleString('ru-RU', { maximumFractionDigits: 3 })}</td><td>
+            return <tr key={item.id ?? cargoIndex} className="composition-item"><td><span className="composition-value">{parts?.[1] || item.etsngCodeName}</span></td><td>{parts?.[2] || '—'}</td><td>{item.wightGross.toLocaleString('ru-RU', { maximumFractionDigits: 3 })}</td><td>
               {onClassChange && item.id
                 ? <CargoClassSelect label={`${container.containerName}, груз ${cargoIndex + 1}`} options={hazardOptions}
                     value={item.hazardClassId} name={item.hazardClassName} disabled={disabled}

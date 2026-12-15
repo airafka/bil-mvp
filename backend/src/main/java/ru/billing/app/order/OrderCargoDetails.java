@@ -11,15 +11,16 @@ public record OrderCargoDetails(
         UUID id,
         UUID etsngCodeId,
         String etsngCodeName,
-        BigDecimal weight,
+        BigDecimal wightGross,
+        BigDecimal wightNet,
         UUID hazardClassId,
         String hazardClassName
 ) {
     @JsonProperty("dangerClass")
     public EntityReference dangerClass() { return EntityReference.coded(hazardClassId, hazardClassName); }
 
-    @JsonProperty("wightNet")
-    public BigDecimal wightNet() { return weight; }
+    @JsonProperty("weight")
+    public BigDecimal weight() { return wightGross; }
 
     @JsonProperty("etsngCode")
     public EntityReference etsngCode() { return EntityReference.coded(etsngCodeId, etsngCodeName); }

@@ -20,9 +20,10 @@ class OrderCargoStoreTest {
             UUID row = UUID.randomUUID(), code = UUID.randomUUID();
             for (var hazard : List.of(UUID.randomUUID(), UUID.randomUUID())) {
                 when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq(hazard))).thenReturn(true);
-                store.insert(jdbc, row, new CargoRequest(code, BigDecimal.ONE, hazard));
-                verify(jdbc).update(contains("wight_net, danger_class_id"), any(UUID.class), eq(row),
-                        eq(code), eq(BigDecimal.ONE), eq(hazard));
+                var net = new BigDecimal("0.875");
+                store.insert(jdbc, row, new CargoRequest(code, BigDecimal.ONE, net, hazard));
+                verify(jdbc).update(contains("wight_gross, wight_net, danger_class_id"), any(UUID.class), eq(row),
+                        eq(code), eq(BigDecimal.ONE), eq(net), eq(hazard));
             }
         }
     }

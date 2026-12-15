@@ -17,14 +17,18 @@ public record CargoRequest(
         @NotNull(message = "Груз обязателен")
         @JsonAlias("etsngCode") @JsonDeserialize(converter = EntityReference.Id.class) UUID etsngCodeId,
 
-        @NotNull(message = "Масса обязательна")
+        @NotNull(message = "Масса брутто обязательна")
         @DecimalMin(value = "0.001", message = "Масса должна быть больше нуля")
         @Digits(integer = 12, fraction = 3, message = "Масса должна содержать не более трёх знаков после запятой")
-        @JsonAlias("wightNet") BigDecimal weight,
+        @JsonAlias("weight") BigDecimal wightGross,
+
+        @Digits(integer = 12, fraction = 3, message = "Масса нетто должна содержать не более трёх знаков после запятой")
+        BigDecimal wightNet,
+
         @JsonAlias({"dangerClass", "dangerClassId"}) @JsonDeserialize(converter = EntityReference.Id.class) UUID hazardClassId
 ) {
     public CargoRequest(UUID etsngCodeId, BigDecimal weight) {
-        this(etsngCodeId, weight, null);
+        this(etsngCodeId, weight, null, null);
     }
 }
 

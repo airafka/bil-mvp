@@ -69,7 +69,7 @@ public class OrderContainerAdditionService {
     }
 
     private static OrderContainerRequest request(OrderContainerDetails c) {
-        var items=c.cargoItems().stream().map(item->new CargoRequest(item.etsngCodeId(),item.weight(),item.hazardClassId())).toList();
+        var items=c.cargoItems().stream().map(item->new CargoRequest(item.etsngCodeId(),item.wightGross(),item.wightNet(),item.hazardClassId())).toList();
         return new OrderContainerRequest(c.containerId(),c.empty(),items.isEmpty()?null:items.getFirst(),c.ownerClientId(),
                 c.zpu() == null ? c.sealNumbers() : null, null, items, c.zpu());
     }

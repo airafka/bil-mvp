@@ -207,7 +207,7 @@ public class OrderRequestValidator {
             throw badRequest("CARGO_REQUIRED", "Для гружёного КТК укажите груз и массу");
         }
         for (CargoRequest item : items) {
-            if (item.weight() == null || item.weight().signum() <= 0) {
+            if (item.wightGross() == null || item.wightGross().signum() <= 0) {
                 throw badRequest("INVALID_WEIGHT", "Масса должна быть больше нуля");
             }
         }

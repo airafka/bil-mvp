@@ -16,8 +16,8 @@ enum OrderCargoStore {
 
     OrderCargoStore(String order) {
         String parent = order + "_container";
-        insert = "insert into " + parent + "_item (id, " + parent + "_id, etsng_code_id, wight_net, danger_class_id) "
-                + "values (?, ?, ?, ?, ?)";
+        insert = "insert into " + parent + "_item (id, " + parent + "_id, etsng_code_id, wight_gross, wight_net, danger_class_id) "
+                + "values (?, ?, ?, ?, ?, ?)";
         updateClass = "update " + parent + "_item i set danger_class_id = ? from " + parent + " c "
                 + "where i.id = ? and i." + parent + "_id = c.id and c." + order + "_id = ? "
                 + "and c.container_id = ? and not c.empty and i.etsng_code_id <> empty_container_etsng_id()";
@@ -25,7 +25,7 @@ enum OrderCargoStore {
 
     void insert(JdbcTemplate jdbc, UUID rowId, CargoRequest cargo) {
         checkClass(jdbc, cargo.hazardClassId());
-        jdbc.update(insert, UUID.randomUUID(), rowId, cargo.etsngCodeId(), cargo.weight(), cargo.hazardClassId());
+        jdbc.update(insert, UUID.randomUUID(), rowId, cargo.etsngCodeId(), cargo.wightGross(), cargo.wightNet(), cargo.hazardClassId());
     }
 
     void updateClasses(JdbcTemplate jdbc, UUID orderId, UUID containerId,

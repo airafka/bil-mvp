@@ -38,7 +38,8 @@ final class OrderRowMapper {
         UUID etsngCodeId = row.getObject("etsng_code_id", UUID.class);
         OrderCargoDetails cargo = etsngCodeId == null ? null : new OrderCargoDetails(
                 row.getObject("item_id", UUID.class), etsngCodeId, row.getString("etsng_code_name"),
-                row.getBigDecimal("wight_net"), row.getObject("danger_class_id", UUID.class), row.getString("danger_class_name")
+                row.getBigDecimal("wight_gross"), row.getBigDecimal("wight_net"),
+                row.getObject("danger_class_id", UUID.class), row.getString("danger_class_name")
         );
         return new OrderContainerDetails(
                 row.getObject("container_id", UUID.class),
