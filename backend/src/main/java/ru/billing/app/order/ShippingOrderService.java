@@ -44,10 +44,6 @@ public class ShippingOrderService {
                 referenceDataService.validateVehicleShippingCapacity(request.containers());
             }
         }
-        if (request.containers() != null) request.containers().forEach(c -> referenceDataService.validateContainerAttributes(null, c.hazardClassId()));
-        if (request.railwayCarriages() != null) request.railwayCarriages().forEach(w -> {
-            if (w.containers() != null) w.containers().forEach(c -> referenceDataService.validateContainerAttributes(null, c.hazardClassId()));
-        });
         CreatedOrderResponse created = store.create(request);
         if (request.routeId() != null) routeService.assign(request.routeId(), java.util.List.of(created.id()));
         return created;
@@ -55,7 +51,6 @@ public class ShippingOrderService {
 
     @Transactional
     public OrderDetails updateContainerAttributes(UUID id, UpdateOrderContainersRequest request) {
-        request.containers().forEach(c -> referenceDataService.validateContainerAttributes(null, c.hazardClassId()));
         if(request.defaultContainerOwnerId()!=null) throw new ru.billing.app.error.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,"DEFAULT_OWNER_RECEIVING_ONLY","Собственник вывоза определяется регистром");
         store.updateContainerAttributes(id, request);
         additions.add(false, id, request.additions());

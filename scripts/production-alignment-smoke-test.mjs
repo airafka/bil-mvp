@@ -47,7 +47,7 @@ assert.equal(service.shippingOrders.length, 1)
 const shippingId = service.shippingOrders[0].id
 const ship = await call('/api/shipping-orders/' + shippingId)
 assert.equal(ship.containers.length, 1)
-assert.equal(ship.containers[0].hazardClassId ?? null, null, 'danger sign is not a container danger class')
+assert.ok(!('hazardClassId' in ship.containers[0]), 'class belongs to each cargo item')
 assert.equal(ship.containers[0].ownerClientId ?? null, null)
 const updatedShip=await call('/api/shipping-orders/'+shippingId+'/containers', { containers:[{containerId:c40.id,ownerClientId:clients[0].id,sealNumbers:'0001, 0002'}] },200,'PATCH')
 assert.equal(updatedShip.containers[0].sealNumbers, '0001, 0002')

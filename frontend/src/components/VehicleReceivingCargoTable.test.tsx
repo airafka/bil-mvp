@@ -24,6 +24,17 @@ it('renders actual cargo under its container with separate ETSNG code and name',
   expect(html).toContain('<td>250</td>')
 })
 
+it('displays and edits the class on each cargo row independently', () => {
+  const cargoItems = ['1', '2'].map(id => ({ id, etsngCodeId: 'wheat', etsngCodeName: '011005 — ПШЕНИЦА',
+    weight: 250, hazardClassId: id, hazardClassName: 'Класс ' + id }))
+  const containers = [{ containerId: 'ktk', containerName: 'KTK0001', empty: false, cargo: null, cargoItems }]
+  const view = renderToStaticMarkup(<VehicleReceivingCargoTable containers={containers} />)
+  expect(view).toMatch(/>Класс 1<.*>Класс 2</)
+  const edit = renderToStaticMarkup(<VehicleReceivingCargoTable containers={containers} onClassChange={() => {}} />)
+  expect(edit.match(/<select/g)).toHaveLength(2)
+  expect(edit).toContain('Класс опасности груза: KTK0001, груз 2')
+})
+
 it('groups all cargoItems under one KTK even when the legacy cargo field is absent', () => {
   const html = renderToStaticMarkup(<VehicleReceivingCargoTable containers={[
     {containerId:'c1',containerName:'KTK001',empty:false,cargo:null,cargoItems:[

@@ -15,7 +15,8 @@ import type {
   WaybillCarriageSummary,
 } from './domain'
 
-export type SelectedContainerCargo = { etsngCodeId: string; weight: string }
+export type SelectedContainerCargo = { etsngCodeId: string; weight: string; hazardClassId?: string | null }
+type CargoPayload = { etsngCodeId: string; weight: number; hazardClassId?: string }
 
 export type SelectedContainer = import('./domain').ReceivingContainerAttributes & {
   id: string
@@ -121,12 +122,9 @@ export type CreateOrderPayload = {
   transportType: TransportType
   containers: Array<import('./domain').ReceivingContainerAttributes & {
     containerId: string
-    cargoItems?: Array<{ etsngCodeId: string; weight: number }>
+    cargoItems?: CargoPayload[]
     empty: boolean
-    cargo: null | {
-      etsngCodeId: string
-      weight: number
-    }
+    cargo: CargoPayload | null
   }>
   waybillIds: string[]
   railwayCarriages: Array<{
@@ -135,10 +133,8 @@ export type CreateOrderPayload = {
       zpu?: import('./domain').WaybillZpu[]
       containerId: string
       empty: boolean
-      cargo: null | {
-        etsngCodeId: string
-        weight: number
-      }
+      cargo: CargoPayload | null
+      cargoItems?: CargoPayload[]
     }>
   }>
   fillingType: FillingType
@@ -220,11 +216,15 @@ export function containerCargoItems(container: SelectedContainer): SelectedConta
   return container.cargoItems ?? [{ etsngCodeId: container.etsngCodeId, weight: container.weight }]
 }
 
+export function withCargoItems(container: SelectedContainer, items: SelectedContainerCargo[]): SelectedContainer {
+  return { ...container, cargoItems: items, etsngCodeId: items[0]?.etsngCodeId ?? '', weight: items[0]?.weight ?? '' }
+}
+
 export function setContainerCargoItems(state: OrderFormState, containerId: string, items: SelectedContainerCargo[]): OrderFormState {
   return {
     ...state,
     containers: state.containers.map(container => container.id === containerId
-      ? { ...container, cargoItems: items, etsngCodeId: items[0]?.etsngCodeId ?? '', weight: items[0]?.weight ?? '' }
+      ? withCargoItems(container, items)
       : container),
   }
 }
@@ -339,23 +339,20 @@ export function buildPayload(
 
 
 export function containerPayload(container: SelectedContainer, railwayShipping = false): CreateOrderPayload['containers'][number] {
+  const items = container.empty ? [] : containerCargoItems(container).map(item => ({
+    etsngCodeId: item.etsngCodeId,
+    weight: Number(item.weight.replace(',', '.')),
+    ...(item.hazardClassId ? { hazardClassId: item.hazardClassId } : {}),
+  }))
   return {
     containerId: container.id,
     ...(container.ownerClientId ? { ownerClientId: container.ownerClientId } : {}),
     ...(railwayShipping ? container.zpu && { zpu: zpuPayload(container.zpu) } : {
       ...(container.sealNumbers?.trim() ? { sealNumbers: container.sealNumbers.trim() } : {}),
     }),
-    ...(container.hazardClassId ? { hazardClassId: container.hazardClassId } : {}),
-    ...(container.cargoItems !== undefined ? { cargoItems: container.empty ? [] : container.cargoItems.map(item => ({
-      etsngCodeId: item.etsngCodeId, weight: Number(item.weight.replace(',', '.')),
-    })) } : {}),
+    ...(container.cargoItems !== undefined ? { cargoItems: items } : {}),
     empty: container.empty,
-    cargo: container.empty
-      ? null
-      : {
-          etsngCodeId: container.etsngCodeId,
-          weight: Number(container.weight.replace(',', '.')),
-        },
+    cargo: items[0] ?? null,
   }
 }
 

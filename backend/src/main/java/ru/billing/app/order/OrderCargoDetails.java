@@ -8,10 +8,15 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 public record OrderCargoDetails(
+        UUID id,
         UUID etsngCodeId,
         String etsngCodeName,
-        BigDecimal weight
+        BigDecimal weight,
+        UUID hazardClassId,
+        String hazardClassName
 ) {
+    @JsonProperty("dangerClass")
+    public EntityReference dangerClass() { return EntityReference.coded(hazardClassId, hazardClassName); }
 
     @JsonProperty("wightNet")
     public BigDecimal wightNet() { return weight; }

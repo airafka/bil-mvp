@@ -1,6 +1,7 @@
 import { validateZpu, zpuPayload } from '../containerZpu'
 import { Notification } from '../components/Notification'
 import { RailwayReceivingHierarchy } from '../components/RailwayReceivingHierarchy'
+import { withCargoItems } from '../orderForm'
 import { AddedContainerCargo } from '../components/AddedContainerCargo'
 import { containerAdditionsPayload, type DraftContainerAddition } from '../orderContainerAdditions'
 import { RoutePicker } from '../components/RoutePicker'
@@ -15,7 +16,7 @@ import { OrderStatusAction } from '../components/OrderStatusAction'
 import { ShipmentPlanOwner } from '../components/ShipmentPlanOwner'
 import { ReceiptWagonOwners } from '../components/ReceiptWagonOwners'
 import { TosShipmentDialog } from '../components/TosShipmentDialog'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { updateOrderContainerAttributes, assignRouteOrders, getOrder, getRoutes, getReferenceOptions } from '../api'
 import type { OrderConfig, OrderDetails } from '../domain'
@@ -30,7 +31,6 @@ const vehicleTabs = ['Основное', 'КТК', 'Груз']
 const receivingRailwayTabs = ['Основное', 'Накладные', 'Вагоны', 'КТК', 'Груз']
 const shippingRailwayTabs = ['Основное', 'Вагоны', 'КТК', 'Груз']
 
-const formatWeight = (weight: number) => weight.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
 
 export function OrderViewPage({ config }: { config: OrderConfig }) {
   const { orderId = '' } = useParams()
@@ -50,6 +50,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
   const [routesLoading, setRoutesLoading] = useState(true)
   const [containerAdditions,setContainerAdditions]=useState<DraftContainerAddition[]>([])
   const [containerOptions,setContainerOptions]=useState<import('../domain').ReferenceOption[]>([])
+  const [hazardOptions, setHazardOptions] = useState<import('../domain').ReferenceOption[]>([])
   const [cargoOptions,setCargoOptions]=useState<import('../domain').ReferenceOption[]>([])
   const [additionReferencesLoading,setAdditionReferencesLoading]=useState(false)
   const [containerDraft, setContainerDraft] = useState<OrderDetails['containers']>([])
@@ -82,16 +83,6 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
     return () => { active = false }
   }, [])
 
-  const cargoContainers = useMemo(
-    () => order?.containers.flatMap(container => (container.cargoItems ?? (container.cargo ? [container.cargo] : [])).map(cargo => ({ ...container, cargo }))).filter((container) => !container.empty && container.cargo) ?? [],
-    [order],
-  )
-  const railwayCargoContainers = useMemo(
-    () => order?.railwayCarriages.flatMap((carriage) => carriage.containers.flatMap(container => (container.cargoItems ?? (container.cargo ? [container.cargo] : [])).map(cargo => ({ ...container, cargo })))
-      .filter((container) => !container.empty && container.cargo)
-      .map((container) => ({ carriage, container }))) ?? [],
-    [order],
-  )
   const isRailwayReceiving = config.kind === 'receiving' && order?.transportType === 'RAILWAY'
   const isRailwayShipping = config.kind === 'shipping' && order?.status !== 'REJECTED' && order?.transportType === 'RAILWAY'
 
@@ -148,8 +139,10 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
   const plannedAt = config.kind === 'receiving' ? order?.arrivalAt : order?.departureAt
   function startEditing() {
     setContainerAdditions([])
-    if(canAddContainers){setAdditionReferencesLoading(true);Promise.all([getReferenceOptions('containers'),getReferenceOptions('etsng-codes')])
-      .then(([containers,cargo])=>{setContainerOptions(containers);setCargoOptions(cargo)})
+    if (canEditContainers && !isRailwayReceiving) {
+      setAdditionReferencesLoading(true)
+      Promise.all([getReferenceOptions('containers'), getReferenceOptions('etsng-codes'), getReferenceOptions('hazard-classes')])
+      .then(([containers,cargo,classes])=>{setContainerOptions(containers);setCargoOptions(cargo);setHazardOptions(classes)})
       .catch(e=>setSaveError(e instanceof Error?e.message:'Не удалось загрузить справочники'))
       .finally(()=>setAdditionReferencesLoading(false))}
     setPlannedAtDraft(plannedAt ? instantToBusinessDateTime(plannedAt) : '')
@@ -163,6 +156,36 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
     setSaveMessage('')
     setEditing(true)
   }
+  const cargoRows = editing && canEditContainers ? containerDraft : numberedContainers
+  const wagonNames = new Map<string, string>()
+  if (isRailwayShipping) {
+    for (const wagon of order?.railwayCarriages ?? []) {
+      for (const row of wagon.containers) wagonNames.set(row.containerId, wagon.railwayCarriageCode)
+      for (const row of containerAdditions) {
+        if (row.railwayCarriageId === wagon.railwayCarriageId) wagonNames.set(row.container.id, wagon.railwayCarriageCode)
+      }
+    }
+  }
+
+  function changedCargoClasses(row: OrderDetails['containers'][number]) {
+    const saved = numberedContainers.find(container => container.containerId === row.containerId)
+    const changes = (row.cargoItems ?? []).flatMap(item => {
+      const prior = saved?.cargoItems?.find(other => other.id === item.id)
+      if (!item.id || (prior?.hazardClassId ?? null) === (item.hazardClassId ?? null)) return []
+      return [{ id: item.id, hazardClassId: item.hazardClassId ?? null }]
+    })
+    return changes.length ? changes : undefined
+  }
+
+  function changeClass(containerId: string, itemId: string, classId: string) {
+    setContainerDraft(current => current.map(container => container.containerId !== containerId ? container : {
+      ...container,
+      cargoItems: container.cargoItems?.map(item => item.id !== itemId ? item : {
+        ...item, hazardClassId: classId || null, hazardClassName: hazardOptions.find(option => option.id === classId)?.name,
+      }),
+    }))
+  }
+
   function containerTable(rows: OrderDetails['containers'], railwayCarriageId?: string) {
     const adding=editing&&canAddContainers
     const pending=adding?containerAdditions.filter(row=>row.railwayCarriageId===railwayCarriageId):[]
@@ -176,10 +199,9 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
       onRemove={adding?key=>setContainerAdditions(current=>current.filter(row=>row.key!==key)):undefined}
       onSelect={adding?(key,id)=>{const option=containerOptions.find(c=>c.id===id);setContainerAdditions(current=>current.map(row=>row.key===key?{...row,container:{id,name:option?.name??'',empty:false,etsngCodeId:'',weight:''}}:row))}:undefined}
       onChange={editing&&canEditContainers?(key,change)=>{
-        if(key.startsWith('new:'))setContainerAdditions(current=>current.map(row=>row.key===key?{...row,container:{...row.container,...change,...(change.empty?{etsngCodeId:'',weight:''}:{})}}:row))
+        if(key.startsWith('new:'))setContainerAdditions(current=>current.map(row=>row.key===key?{...row,container:{...row.container,...change,...(change.empty?{etsngCodeId:'',weight:'',cargoItems:undefined}:{})}}:row))
         else setContainerDraft(current=>current.map(row=>row.containerId===key?{...row,...change}:row))
       }:undefined}/>
-      {adding&&<AddedContainerCargo rows={pending} options={cargoOptions} onChange={(key,field,value)=>setContainerAdditions(current=>current.map(row=>row.key===key?{...row,container:{...row.container,[field]:value}}:row))}/>}
     </>
   }
   async function applyBulkOwner(ids: string[], owner: import('../domain').ReferenceOption) {
@@ -214,7 +236,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
           } : {
             sealNumbers: isRailwayReceiving ? null : row.sealNumbers?.trim() || null,
           }),
-          hazardClassId: isRailwayReceiving ? null : row.hazardClassId || null,
+          ...(!isRailwayReceiving && { cargoItems: changedCargoClasses(row) }),
         })), canEditDefaultOwner ? defaultOwnerDraft : undefined, additions, canEditMetadata ? {
           plannedAt: plannedAtDraft ? businessDateTimeToInstant(plannedAtDraft, plannedAt) : null,
           consignor: consignorDraft.trim() || null, consignee: consigneeDraft.trim() || null,
@@ -347,14 +369,17 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
             {order.railwayCarriages.every((carriage) => carriage.containers.length === 0) && <div className="inline-empty">КТК не найдены</div>}
           </div>}
 
-          {contentTab === 4 && isRailwayShipping && <div className="form-section railway-details">
-            {railwayCargoContainers.length > 0 && <div className="view-data-table"><div className="view-data-header view-railway-cargo-grid"><span>Вагон</span><span>КТК</span><span>Груз</span><span>Масса брутто, кг</span></div>{railwayCargoContainers.map(({ carriage, container }) => <div className="view-data-row view-railway-cargo-grid" key={`${carriage.railwayCarriageId}-${container.containerId}-${container.cargo?.etsngCodeId}`}><strong>{carriage.railwayCarriageCode}</strong><strong>{container.containerName}</strong><span>{container.cargo?.etsngCodeName}</span><span>{container.cargo ? formatWeight(container.cargo.weight) : '—'}</span></div>)}</div>}
-            {cargoContainers.length > 0 && <div className="quantity-section"><div className="view-data-table"><div className="view-data-header view-cargo-grid"><span>КТК</span><span>Груз</span><span>Масса брутто, кг</span></div>{cargoContainers.map((container) => <div className="view-data-row view-cargo-grid" key={`${container.containerId}-${container.cargo?.etsngCodeId}`}><strong>{container.containerName}</strong><span>{container.cargo?.etsngCodeName}</span><span>{container.cargo ? formatWeight(container.cargo.weight) : '—'}</span></div>)}</div></div>}
-
-            {railwayCargoContainers.length === 0 && cargoContainers.length === 0 && <div className="all-empty-message"><span>✓</span><div><strong>В заявке нет гружёных КТК</strong><p>Данные о грузе отсутствуют.</p></div></div>}
-          </div>}
-
-          {contentTab === 3 && !isRailway && cargoContainers.length > 0 && <VehicleReceivingCargoTable containers={order.containers} />}
+          {((contentTab === 4 && isRailwayShipping) || (contentTab === 3 && !isRailway)) && <>
+            <VehicleReceivingCargoTable containers={cargoRows} wagonNames={wagonNames} hazardOptions={hazardOptions}
+              disabled={saving || additionReferencesLoading} onClassChange={editing && canEditContainers ? changeClass : undefined} />
+            {editing && canAddContainers && <AddedContainerCargo rows={containerAdditions} options={cargoOptions}
+              hazardOptions={hazardOptions} wagonNames={wagonNames} disabled={saving || additionReferencesLoading}
+              onChange={(id, items) => setContainerAdditions(current => current.map(row => row.container.id === id
+                ? { ...row, container: withCargoItems(row.container, items) } : row))} />}
+            {!cargoRows.some(row => !row.empty && (row.cargoItems?.length || row.cargo)) &&
+              !(editing && containerAdditions.some(row => row.container.id && !row.container.empty)) &&
+              <div className="all-empty-message"><span>✓</span><div><strong>В заявке нет гружёных КТК</strong><p>Данные о грузе отсутствуют.</p></div></div>}
+          </>}
           {saveError && <Notification kind="error">{saveError}</Notification>}
 
         </>}

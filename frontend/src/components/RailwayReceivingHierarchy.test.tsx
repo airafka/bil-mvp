@@ -15,7 +15,7 @@ it('renders the bill then nested wagons in one table with current container attr
   expect(html.match(/<thead/g)).toHaveLength(1)
   expect(html.match(/Накладная № 111/g)).toHaveLength(1)
   expect(html).toContain('rowSpan="5"')
-  expect(html).toContain('Класс опасности груза')
+  expect(html).not.toContain('Класс опасности груза')
   expect(html).toContain('Статус КТК')
   expect(html).not.toContain('<details')
   expect(html).toContain('Собственник заявки')
@@ -30,7 +30,6 @@ it('renders the bill then nested wagons in one table with current container attr
   // The group number is a shared rowSpan cell, so container rows have one fewer cell.
   expect(cells).toHaveLength(headers.length - 1)
   expect(cells[headers.indexOf('Порожний') - 1]).toContain('type="checkbox"')
-  expect(cells[headers.indexOf('Класс опасности груза') - 1]).not.toContain('<input')
 })
 it('shows the stock status from the saved order or its waybill', () => {
   const bills = waybills.map(bill => ({
@@ -60,11 +59,11 @@ it('keeps both seal columns aligned when a seal has no type',()=>{
   expect(html).not.toContain('STALE')
 })
 
-it('uses waybill seals, cargo classification and empty flag even when the ownership row is stale',()=>{
+it('uses waybill seals and empty flag without duplicating cargo classification even when the ownership row is stale',()=>{
   const bills=waybills.map(b=>({...b,products:[{id:'p',etsngCodeId:'e',etsngCode:'cargo',weight:1,hazardClassName:'SOURCE HAZARD'}],railwayCarriages:b.railwayCarriages.map(w=>({...w,containers:w.containers.map(c=>({...c,sealNumbers:'SOURCE SEAL'}))}))}))
-  const html=renderToStaticMarkup(<RailwayReceivingHierarchy waybills={bills} containers={[{containerId:'c1',containerName:'STALE NUMBER',empty:true,cargo:null,ownerClientId:'chosen',ownerClientName:'Chosen owner',sealNumbers:'STALE SEAL',hazardClassName:'STALE HAZARD'}]} onChange={()=>{}}/>)
+  const html=renderToStaticMarkup(<RailwayReceivingHierarchy waybills={bills} containers={[{containerId:'c1',containerName:'STALE NUMBER',empty:true,cargo:null,ownerClientId:'chosen',ownerClientName:'Chosen owner',sealNumbers:'STALE SEAL'}]} onChange={()=>{}}/>)
   expect(html).toContain('SOURCE SEAL')
-  expect(html).toContain('SOURCE HAZARD')
+  expect(html).not.toContain('SOURCE HAZARD')
   expect(html).not.toContain('STALE')
   expect(html).toContain('Chosen owner')
   expect(html).not.toContain('aria-label="Номера ЗПУ')

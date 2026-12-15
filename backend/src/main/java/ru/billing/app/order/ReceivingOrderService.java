@@ -44,10 +44,10 @@ public class ReceivingOrderService {
             throw new ru.billing.app.error.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
                 "DEFAULT_CONTAINER_OWNER_REQUIRED", "Выберите собственника КТК по умолчанию в заявке на поставку");
         }
-        referenceDataService.validateContainerAttributes(request.effectiveDefaultContainerOwnerId(),null);
+        referenceDataService.validateContainerOwner(request.effectiveDefaultContainerOwnerId());
         if (request.transportType() == TransportType.RAILWAY) {
             referenceDataService.validateCommonReferences(request);
-            request.containerOwners().forEach(c -> referenceDataService.validateContainerAttributes(c.ownerClientId(), null));
+            request.containerOwners().forEach(c -> referenceDataService.validateContainerOwner(c.ownerClientId()));
             CreatedOrderResponse created = store.createRailway(request);
             if (!request.containerOwners().isEmpty()) store.updateContainerAttributes(created.id(), new UpdateOrderContainersRequest(
                 request.containerOwners().stream().map(c -> new UpdateOrderContainersRequest.Attributes(c.containerId(), c.ownerClientId(), null, null, null)).toList()));
@@ -55,7 +55,7 @@ public class ReceivingOrderService {
             return created;
         }
         referenceDataService.validateReferences(request);
-        request.containers().forEach(c -> referenceDataService.validateContainerAttributes(c.ownerClientId(), c.hazardClassId()));
+        request.containers().forEach(c -> referenceDataService.validateContainerOwner(c.ownerClientId()));
         CreatedOrderResponse created = store.createVehicle(request);
         if (request.routeId() != null) routeService.assign(request.routeId(), java.util.List.of(created.id()));
         return created;
@@ -63,8 +63,8 @@ public class ReceivingOrderService {
 
     @Transactional
     public OrderDetails updateContainerAttributes(UUID id, UpdateOrderContainersRequest request) {
-        if(request.defaultContainerOwnerId()!=null) referenceDataService.validateContainerAttributes(request.defaultContainerOwnerId(),null);
-        request.containers().forEach(c -> referenceDataService.validateContainerAttributes(c.ownerClientId(), c.hazardClassId()));
+        if(request.defaultContainerOwnerId()!=null) referenceDataService.validateContainerOwner(request.defaultContainerOwnerId());
+        request.containers().forEach(c -> referenceDataService.validateContainerOwner(c.ownerClientId()));
         store.updateContainerAttributes(id, request);
         additions.add(true, id, request.additions());
         return store.findById(id);

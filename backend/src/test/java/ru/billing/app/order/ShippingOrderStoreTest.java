@@ -26,7 +26,7 @@ class ShippingOrderStoreTest {
         UUID first = UUID.randomUUID(), second = UUID.randomUUID();
         when(jdbc.update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), any(UUID.class), anyString(), any(UUID.class))).thenReturn(1);
         var seals = List.of(new WaybillZpu("001", first), new WaybillZpu("002", second));
-        var container = new OrderContainerRequest(UUID.randomUUID(), true, null, null, null, null, null, List.of(), seals);
+        var container = new OrderContainerRequest(UUID.randomUUID(), true, null, null, null, null, List.of(), seals);
         UUID row = store.insertContainer(UUID.randomUUID(), UUID.randomUUID(), container);
 
         verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("001"), eq(first));

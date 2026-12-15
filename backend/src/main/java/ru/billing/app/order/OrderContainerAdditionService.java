@@ -54,7 +54,7 @@ public class OrderContainerAdditionService {
         if(railway) references.validateShippingRailwayReferences(combined); else references.validateReferences(combined);
         if(!incoming&&!railway) references.validateVehicleShippingCapacity(containers);
         for(var addition:additions) {
-            var c=addition.container(); references.validateContainerAttributes(incoming?c.ownerClientId():null,c.hazardClassId());
+            if (incoming) references.validateContainerOwner(addition.container().ownerClientId());
         }
         // All validation completes before insertion; the caller's metadata PATCH shares this transaction.
         if(!incoming) ContainerLocks.lockCurrentOwners(jdbc,
@@ -69,9 +69,9 @@ public class OrderContainerAdditionService {
     }
 
     private static OrderContainerRequest request(OrderContainerDetails c) {
-        var items=c.cargoItems().stream().map(item->new CargoRequest(item.etsngCodeId(),item.weight())).toList();
+        var items=c.cargoItems().stream().map(item->new CargoRequest(item.etsngCodeId(),item.weight(),item.hazardClassId())).toList();
         return new OrderContainerRequest(c.containerId(),c.empty(),items.isEmpty()?null:items.getFirst(),c.ownerClientId(),
-                c.zpu() == null ? c.sealNumbers() : null, null, c.hazardClassId(), items, c.zpu());
+                c.zpu() == null ? c.sealNumbers() : null, null, items, c.zpu());
     }
     private static ApiException error(HttpStatus status,String code,String message){return new ApiException(status,code,message);}
 }

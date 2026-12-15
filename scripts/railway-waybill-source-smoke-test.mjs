@@ -13,7 +13,8 @@ const id=service.receivingOrder.id;
 assert.equal(sql(`select count(*) from receiving_order_container where receiving_order_id='${id}'`),'0','no composition copy');
 let detail=await api('/api/receiving-orders/'+id);
 assert.equal(detail.containers[0].sealNumbers,'000123');assert.equal(detail.containers[0].ownerClientId,owner.id);
-assert.equal(detail.containers[0].hazardClassName,'Отсутствует');
+assert.ok(!('hazardClassName' in detail.containers[0]));
+assert.equal(detail.waybills[0].products[0].hazardClassName,'Неопасный груз');
 await api('/api/receiving-orders/'+id+'/containers',{containers:[{containerId:cid,ownerClientId:contract.clientId}]},200,'PATCH');
 assert.equal(sql(`select count(*) from receiving_order_container where receiving_order_id='${id}'`),'0','railway owner is not stored in auto receipt containers');
 assert.equal(sql(`select owner_container_id from waybill_container where container_id='${cid}'`),contract.clientId);
@@ -28,5 +29,5 @@ assert.equal(sql(`select client_id from container_owner where container_id='${ci
 assert.equal(sql(`select status from container_owner where container_id='${cid}'`),'ON_TERMINAL');
 const shipping=await api('/api/shipping-orders/'+service.shippingOrders[0].id);
 assert.equal(shipping.containers[0].sealNumbers,'000123');
-assert.equal(shipping.containers[0].hazardClassName,'Отсутствует');
+assert.ok(!('hazardClassName' in shipping.containers[0]));
 console.log('PASS: waybill composition, no copies, source fields override stale legacy data, order owner, stock, generated shipping');

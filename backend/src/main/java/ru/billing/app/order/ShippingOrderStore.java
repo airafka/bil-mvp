@@ -170,9 +170,10 @@ public class ShippingOrderStore {
         for (var c : request.containers()) {
             if (!seen.add(c.containerId())) throw new ApiException(HttpStatus.BAD_REQUEST, "DUPLICATE_CONTAINER", "КТК указан дважды");
             var seals = railwaySeals(railway, c.zpu(), c.sealNumbers(), c.legacyRailwaySealType());
-            int count = jdbcTemplate.update("update shipping_order_container set container_owner_id = ?, seal_numbers = ?, danger_class_id = ? where shipping_order_id = ? and container_id = ?",
-                    registryOwner(c.containerId()), railway ? null : c.sealNumbers(), c.hazardClassId(), id, c.containerId());
+            int count = jdbcTemplate.update("update shipping_order_container set container_owner_id = ?, seal_numbers = ? where shipping_order_id = ? and container_id = ?",
+                    registryOwner(c.containerId()), railway ? null : c.sealNumbers(), id, c.containerId());
             if (count != 1) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
+            OrderCargoStore.SHIPPING.updateClasses(jdbcTemplate, id, c.containerId(), c.cargoItems());
             // A missing list leaves seals untouched. An explicit empty list clears them.
             if (seals != null) {
                 UUID rowId = jdbcTemplate.queryForObject("select id from shipping_order_container where shipping_order_id = ? and container_id = ?",
@@ -217,17 +218,16 @@ public class ShippingOrderStore {
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into shipping_order_container "
-                        + "(id, shipping_order_id, shipping_order_railway_carriage_id, container_id, empty, container_owner_id, seal_numbers, danger_class_id) "
-                        + "values (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "(id, shipping_order_id, shipping_order_railway_carriage_id, container_id, empty, container_owner_id, seal_numbers) "
+                        + "values (?, ?, ?, ?, ?, ?, ?)",
                 orderContainerId,
                 orderId,
                 carriageRowId,
                 container.containerId(),
-                container.empty(), registryOwner(container.containerId()), railway ? null : container.sealNumbers(),
-                container.hazardClassId()
+                container.empty(), registryOwner(container.containerId()), railway ? null : container.sealNumbers()
         );
         if (seals != null) insertSeals(orderContainerId, seals);
-        for (var cargo : container.cargoItems()) insertCargo(orderContainerId, cargo);
+        for (var cargo : container.cargoItems()) OrderCargoStore.SHIPPING.insert(jdbcTemplate, orderContainerId, cargo);
         return orderContainerId;
     }
 
@@ -256,33 +256,24 @@ public class ShippingOrderStore {
         }
     }
 
-    private void insertCargo(UUID orderContainerId, CargoRequest cargo) {
-        if (cargo == null) return;
-        jdbcTemplate.update(
-                "insert into shipping_order_container_item "
-                        + "(id, shipping_order_container_id, etsng_code_id, wight_net) values (?, ?, ?, ?)",
-                UUID.randomUUID(), orderContainerId, cargo.etsngCodeId(), cargo.weight()
-        );
-    }
-
     private List<OrderContainerDetails> loadContainers(UUID orderId) {
         return OrderContainerDetails.merge(jdbcTemplate.query(
                 """
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
-                       oc.danger_class_id, hc.code as danger_class_name,
+                       item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                   from shipping_order_container oc
                   join container c on c.id = oc.container_id
                   left join shipping_order so on so.id = oc.shipping_order_id
                   left join container_owner_current stock on stock.container_id = oc.container_id
                   left join client owner on owner.id = case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end
-                  left join danger_class hc on hc.id = oc.danger_class_id
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
                        and item.etsng_code_id <> empty_container_etsng_id()
+                  left join danger_class hc on hc.id = item.danger_class_id
                   left join etsng_code e on e.id = item.etsng_code_id
                  where oc.shipping_order_id = ? and oc.shipping_order_railway_carriage_id is null
-                 order by c.code
+                 order by c.code, item.id
                 """,
                 (resultSet, rowNumber) -> container(resultSet),
                 orderId
@@ -296,7 +287,7 @@ public class ShippingOrderStore {
                        rc.code as railway_carriage_code, wagon_owner.name as wagon_owner_name,
                        oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name,
-                       seals.zpu, seals.seal_numbers, st.id as seal_type_id, st.code as seal_type_name, oc.danger_class_id, hc.code as danger_class_name,
+                       seals.zpu, seals.seal_numbers, st.id as seal_type_id, st.code as seal_type_name, item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                   from shipping_order_railway_carriage sorc
                   join railway_carriage rc on rc.id = sorc.railway_carriage_id
@@ -320,12 +311,12 @@ public class ShippingOrderStore {
                       where z.shipping_order_container_id = oc.id
                   ) seals on true
                   left join seal_type st on st.id = seals.common_type_id
-                  left join danger_class hc on hc.id = oc.danger_class_id
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
                        and item.etsng_code_id <> empty_container_etsng_id()
+                  left join danger_class hc on hc.id = item.danger_class_id
                   left join etsng_code e on e.id = item.etsng_code_id
                  where sorc.shipping_order_id = ?
-                 order by rc.code, sorc.id, c.code
+                 order by rc.code, sorc.id, c.code, item.id
                 """,
                 (resultSet, rowNumber) -> new RailwayContainerRow(
                         resultSet.getObject("carriage_row_id", UUID.class),

@@ -398,7 +398,8 @@ tbody th { position: static; }
 .view-page .composition-section { margin-bottom: 0; }
 
 /* Compact cargo entry uses the same container hierarchy as the detail tabs. */
-.vehicle-cargo-editor { min-width: 760px; }
+.vehicle-cargo-editor { min-width: 1038px; }
+.vehicle-cargo-table .composition-item .ui-select { width: 100%; min-width: 0; }
 .vehicle-cargo-editor .cargo-editor-actions { width: 48px; }
 .vehicle-cargo-editor .composition-index { width: 44px; }
 .vehicle-cargo-editor .cargo-editor-group { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

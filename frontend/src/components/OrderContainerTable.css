@@ -4,7 +4,6 @@
 .order-container-table .container-col-index { width: 36px; }
 .order-container-table .container-col-number { width: 165px; }
 .order-container-table .container-col-owner { width: 190px; }
-.order-container-table .container-col-danger { width: 165px; }
 .order-container-table .container-col-empty { width: 80px; }
 .order-container-table .container-col-status { width: 165px; }
 .order-container-table .container-col-action { width: 34px; }
@@ -22,6 +21,3 @@
 
 .added-container-cargo { margin-top: 20px; }
 .added-container-cargo h3 { font-size: 14px; font-weight: 500; margin-bottom: 12px; }
-.added-container-cargo-row { display: grid; grid-template-columns: minmax(100px,1fr) minmax(150px,2fr) minmax(100px,1fr); align-items: end; gap: 12px; padding: 8px 0; }
-.added-container-cargo-row > span { align-self: center; font-size: 12px; }
-@media(max-width:640px){ .added-container-cargo-row { grid-template-columns: 1fr; } }

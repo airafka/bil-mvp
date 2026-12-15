@@ -37,7 +37,8 @@ final class OrderRowMapper {
     static OrderContainerDetails container(ResultSet row, List<WaybillZpu> zpu) throws SQLException {
         UUID etsngCodeId = row.getObject("etsng_code_id", UUID.class);
         OrderCargoDetails cargo = etsngCodeId == null ? null : new OrderCargoDetails(
-                etsngCodeId, row.getString("etsng_code_name"), row.getBigDecimal("wight_net")
+                row.getObject("item_id", UUID.class), etsngCodeId, row.getString("etsng_code_name"),
+                row.getBigDecimal("wight_net"), row.getObject("danger_class_id", UUID.class), row.getString("danger_class_name")
         );
         return new OrderContainerDetails(
                 row.getObject("container_id", UUID.class),
@@ -48,7 +49,6 @@ final class OrderRowMapper {
                 row.getString("seal_numbers"),
                 zpu == null ? null : row.getObject("seal_type_id", UUID.class),
                 zpu == null ? null : row.getString("seal_type_name"),
-                row.getObject("danger_class_id", UUID.class), row.getString("danger_class_name"),
                 cargo == null ? List.of() : List.of(cargo), row.getString("container_status"),
                 row.getObject("task_id", UUID.class), row.getString("container_type"), zpu
         );

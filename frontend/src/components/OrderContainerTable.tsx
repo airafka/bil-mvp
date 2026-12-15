@@ -78,7 +78,7 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
       setOwnerSelection(current => { const next = new Set(current); ids.forEach(id => { if (checked) next.add(id); else next.delete(id) }); return next })
     }} />
   }
-  const [references, setReferences] = useState<ReferenceOption[][]>([[], [], []])
+  const [references, setReferences] = useState<ReferenceOption[][]>([[], []])
   const [stockResult, setStockResult] = useState<{ key: string; items?: Record<string, ContainerStockLookup>; error?: string } | null>(null)
   const [stockAttempt, setStockAttempt] = useState(0)
   const [referenceError, setReferenceError] = useState('')
@@ -95,12 +95,12 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
     if (!editing && !bulkAvailable) return
     let active = true
     Promise.resolve().then(() => { if (active) setReferenceLoading(true) })
-    Promise.all([ownerOptions ? Promise.resolve(ownerOptions) : ownerReadOnly && !bulkAvailable ? Promise.resolve([]) : getReferenceOptions('clients'), editing && railwayShipping ? getReferenceOptions('seal-types') : Promise.resolve([]), editing && !railwayReceiving ? getReferenceOptions('hazard-classes') : Promise.resolve([])])
+    Promise.all([ownerOptions ? Promise.resolve(ownerOptions) : ownerReadOnly && !bulkAvailable ? Promise.resolve([]) : getReferenceOptions('clients'), editing && railwayShipping ? getReferenceOptions('seal-types') : Promise.resolve([])])
       .then(value => { if (active) { setReferences(value); setReferenceError('') } })
       .catch(error => { if (active) setReferenceError(error instanceof Error ? error.message : 'Не удалось загрузить справочники') })
       .finally(() => { if (active) setReferenceLoading(false) })
     return () => { active = false }
-  }, [editing, ownerReadOnly, bulkAvailable, ownerOptions, railwayReceiving, railwayShipping, referenceAttempt])
+  }, [editing, ownerReadOnly, bulkAvailable, ownerOptions, railwayShipping, referenceAttempt])
   useEffect(() => {
     if (!lookupEnabled || !idsKey) return
     let active = true
@@ -109,10 +109,10 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
       .catch(error => { if (active) setStockResult({ key: stockRequestKey, error: error instanceof Error ? error.message : 'Не удалось загрузить данные КТК' }) })
     return () => { active = false }
   }, [lookupEnabled, idsKey, stockRequestKey])
-  const select = (row: ContainerTableRow, key: 'ownerClientId' | 'hazardClassId', label: string, items: ReferenceOption[], name?: string | null) => {
-    const value = row[key] ?? (key === 'ownerClientId' ? defaultOwnerId : '') ?? ''
+  const select = (row: ContainerTableRow, label: string, items: ReferenceOption[], name?: string | null) => {
+    const value = row.ownerClientId ?? defaultOwnerId ?? ''
     return <UiSelect aria-label={`${label} — ${row.name || 'строка ' + (rows.findIndex(item => item.key === row.key) + 1)}`} value={value} disabled={blocked || !row.containerId || !!referenceError}
-      onChange={event => onChange?.(row.key, { [key]: event.target.value || null })}>
+      onChange={event => onChange?.(row.key, { ownerClientId: event.target.value || null })}>
       <option value="" hidden disabled />
       {value && !items.some(item => item.id === value) && <option value={value}>{name || value}</option>}
       {items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -120,7 +120,7 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
   }
   const showActions = !groups || !!onRemove
   const showSealType = railwayReceiving || railwayShipping
-  const columnCount = 7 + (showPhysicalAttributes ? 4 : 0) + (showSealType ? 1 : 0) + (showActions ? 1 : 0)
+  const columnCount = 6 + (showPhysicalAttributes ? 4 : 0) + (showSealType ? 1 : 0) + (showActions ? 1 : 0)
   const mass=(value: number|null|undefined)=>value==null?'—':value.toLocaleString('ru-RU',{maximumFractionDigits:3})
   const toggle=(key:string)=>setCollapsed(current=>{const next=new Set(current);if(next.has(key))next.delete(key);else next.add(key);return next})
   function renderRow(row:ContainerTableRow,index:number,grouped=false) {
@@ -129,13 +129,12 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
     const currentStock=stock[row.containerId]
     const liveOwner=ownerReadOnly&&(ownerRefreshKey!==undefined||rowSelecting)
     const ownerName=liveOwner?currentStock?.ownerClientName:row.ownerClientName
-    const dangerCell=<td>{rowEditing&&!railwayReceiving?select(row,'hazardClassId','Класс опасности груза',references[2],row.hazardClassName):row.hazardClassName||'—'}</td>
     return <tr key={row.key} data-owner-selected={bulk && ownerSelection.has(row.containerId) || undefined} className={grouped?'container-child-row':undefined}>
       {bulk && <td className="container-owner-choice">{choice(eligible([row]), 'Выбрать КТК ' + row.name)}</td>}
       {!grouped&&<td>{index+1}</td>}
       <td className="container-number-cell">{onSelect&&rowSelecting?<UiSelect aria-label={'Номер КТК — строка '+(index+1)} value={row.containerId} onChange={event=>onSelect(row.key,event.target.value)}><option value="" hidden disabled />{options.map(option=><option key={option.id} value={option.id} disabled={row.containerId!==option.id&&(selectedIds??rows.map(item=>item.containerId)).includes(option.id)}>{option.name}</option>)}</UiSelect>:<span>{row.name}</span>}</td>
       {showPhysicalAttributes&&<><td>{row.containerType?containerTypeLabel(row.containerType):'—'}</td><td>{mass(row.tareWeight)}</td><td>{mass(row.grossWeight)}</td><td>{mass(row.loadCapacity)}</td></>}
-      <td>{rowEditing&&!ownerReadOnly?select(row,'ownerClientId','Собственник КТК',references[0],row.ownerClientName):<span className="container-readonly" title={ownerName||undefined}>{ownerName||(liveOwner&&row.containerId?(loading?'Загрузка…':stockError?'Не удалось обновить':'—'):'—')}</span>}</td>
+      <td>{rowEditing&&!ownerReadOnly?select(row,'Собственник КТК',references[0],row.ownerClientName):<span className="container-readonly" title={ownerName||undefined}>{ownerName||(liveOwner&&row.containerId?(loading?'Загрузка…':stockError?'Не удалось обновить':'—'):'—')}</span>}</td>
       {railwayShipping && rowEditing ?
         <td colSpan={2}><SealEditor label={row.name || 'КТК ' + (index + 1)} disabled={!row.containerId || referenceLoading || !!referenceError}
           sealTypes={references[1]} seals={row.zpu} onChange={zpu => onChange?.(row.key, { zpu })} /></td>
@@ -144,9 +143,7 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
       {showSealType && <td><WaybillZpuColumn row={row} field="zpuType" /></td>}
       </>}
 
-      {!showPhysicalAttributes&&dangerCell}
       <td className="container-empty-cell"><UiInput type="checkbox" aria-label={'Порожний — '+(row.name||'строка '+(index+1))} checked={row.empty} disabled={!row.containerId||!allowEmptyEdit||row.readOnly||!!selectableKeys&&!selectableKeys.includes(row.key)} onChange={event=>onChange?.(row.key,{empty:event.target.checked})}/></td>
-      {showPhysicalAttributes&&dangerCell}
       <td><ContainerStatusBadge status={row.containerStatus??currentStock?.status}/></td>
       {showActions&&<td>{onRemove&&(!removableKeys||removableKeys.includes(row.key))&&<button type="button" className="row-clear-button" aria-label={'Удалить КТК — строка '+(index+1)} onClick={()=>onRemove(row.key)}>×</button>}</td>}
     </tr>
@@ -166,8 +163,8 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
     {referenceError&&<Notification kind="error">{referenceError}</Notification>}
     {stockError&&<div role="alert">{stockError} <button type="button" className="secondary-button" onClick={()=>setStockAttempt(value=>value+1)}>Повторить</button></div>}
     <div className="order-container-scroll"><table className={'order-container-table'+(railwayShipping?' railway-shipping-seals':'')+(bulk?' has-owner-selection':'')+(groups?' order-container-table--grouped composition-table composition-outline composition-containers':'')+(showPhysicalAttributes?' order-container-table--physical':'')} aria-label="КТК заявки">
-      {columnWidths ? <colgroup>{bulk && <col style={{ width: 44 }} />}{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup> : <colgroup>{bulk && <col style={{ width: 44 }} />}<col className="container-col-index"/><col className="container-col-number"/>{showPhysicalAttributes&&<><col className="container-col-type"/><col className="container-col-mass"/><col className="container-col-mass"/><col className="container-col-mass"/></>}<col className="container-col-owner"/><col className="container-col-seal"/>{showSealType && <col className="container-col-seal"/>}{showPhysicalAttributes?<><col className="container-col-empty"/><col className="container-col-danger"/></>:<><col className="container-col-danger"/><col className="container-col-empty"/></>}<col className="container-col-status"/>{showActions&&<col className="container-col-action"/>}</colgroup>}
-      <thead><tr>{bulk && <th className="container-owner-choice">{choice(eligible(rows), 'Выбрать все КТК')}</th>}<th className="composition-index">№</th><th className="container-col-number">Номер КТК{selecting&&<b> *</b>}</th>{showPhysicalAttributes&&<><th>Тип КТК</th><th>Масса тары, кг</th><th>Масса брутто, кг</th><th>Грузоподъёмность, кг</th></>}<th>Собственник КТК</th><th>Номера ЗПУ</th>{showSealType && <th>Тип ЗПУ</th>}{showPhysicalAttributes?<><th className="container-col-empty">Порожний</th><th>Класс опасности груза</th></>:<><th>Класс опасности груза</th><th className="container-col-empty">Порожний</th></>}<th className="container-col-status">Статус КТК</th>{showActions&&<th className="registry-actions" aria-label="Действия"/>}</tr></thead>
+      {columnWidths ? <colgroup>{bulk && <col style={{ width: 44 }} />}{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup> : <colgroup>{bulk && <col style={{ width: 44 }} />}<col className="container-col-index"/><col className="container-col-number"/>{showPhysicalAttributes&&<><col className="container-col-type"/><col className="container-col-mass"/><col className="container-col-mass"/><col className="container-col-mass"/></>}<col className="container-col-owner"/><col className="container-col-seal"/>{showSealType && <col className="container-col-seal"/>}<col className="container-col-empty"/><col className="container-col-status"/>{showActions&&<col className="container-col-action"/>}</colgroup>}
+      <thead><tr>{bulk && <th className="container-owner-choice">{choice(eligible(rows), 'Выбрать все КТК')}</th>}<th className="composition-index">№</th><th className="container-col-number">Номер КТК{selecting&&<b> *</b>}</th>{showPhysicalAttributes&&<><th>Тип КТК</th><th>Масса тары, кг</th><th>Масса брутто, кг</th><th>Грузоподъёмность, кг</th></>}<th>Собственник КТК</th><th>Номера ЗПУ</th>{showSealType && <th>Тип ЗПУ</th>}<th className="container-col-empty">Порожний</th><th className="container-col-status">Статус КТК</th>{showActions&&<th className="registry-actions" aria-label="Действия"/>}</tr></thead>
       {groups?.length?groups.map((group,index)=>{
         const open=!collapsed.has(group.key),id=groupPrefix+'-'+group.key
         const children: ReactNode[]=[]

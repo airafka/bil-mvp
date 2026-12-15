@@ -89,11 +89,10 @@ public class ReferenceDataService {
             search, search, search, normalizedLimit(limit));
     }
 
-    public void validateContainerAttributes(UUID ownerClientId, UUID hazardClassId) {
+    public void validateContainerOwner(UUID ownerClientId) {
         if (ownerClientId != null) {
             ensureExists("client", ownerClientId, "OWNER_CLIENT_NOT_FOUND", "Собственник КТК не найден");
         }
-        if (hazardClassId != null) ensureExists("danger_class", hazardClassId, "HAZARD_CLASS_NOT_FOUND", "Класс опасности не найден");
     }
 
     public List<ReferenceOption> findClients(String query, Integer limit) {

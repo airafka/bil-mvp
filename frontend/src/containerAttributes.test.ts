@@ -4,13 +4,25 @@ import { buildWaybillPayload, initialWaybillFormState, validateWaybillStep } fro
 
 describe('Container attributes', () => {
   it('preserves seal numbers including leading zeros in receiving and shipping', () => {
-    const attributes = { ownerClientId: 'owner', sealNumbers: '  0001, 0023  ', hazardClassId: 'hazard' }
+    const attributes = { ownerClientId: 'owner', sealNumbers: '  0001, 0023  ' }
     const form = { ...initialOrderFormState, transportType: 'VEHICLE' as const,
       containers: [{ id: 'c', name: 'KTK', empty: true, etsngCodeId: '', weight: '', sealTypeId: 'old', ...attributes }] }
     expect(buildPayload(form).containers[0]).toMatchObject({ ...attributes, sealNumbers: '0001, 0023', cargo: null })
     expect(buildPayload(form).containers[0]).not.toHaveProperty('sealTypeId')
     expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('ownerClientId', 'owner')
     expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('sealNumbers', '0001, 0023')
+  })
+  it('keeps two independent cargo classes for the same ETSNG on road and rail', () => {
+    const cargoItems = ['a', 'b'].map(hazardClassId => ({ etsngCodeId: 'same', weight: '100', hazardClassId }))
+    const container = { id: 'c', name: 'KTK', empty: false, etsngCodeId: 'same', weight: '100', cargoItems }
+    const form = { ...initialOrderFormState, transportType: 'VEHICLE' as const, containers: [container] }
+    const rail = { ...form, transportType: 'RAILWAY' as const, railwayCarriages: [{ key: 1, railwayCarriageId: 'w', containers: [container] }] }
+    for (const row of [buildPayload(form).containers[0], buildPayload(form, 'shipping').containers[0],
+      buildPayload(rail, 'shipping').railwayCarriages[0].containers[0]]) {
+      expect(row).not.toHaveProperty('hazardClassId')
+      expect(row.cargoItems?.map(item => item.hazardClassId)).toEqual(['a', 'b'])
+      expect(row.cargo?.hazardClassId).toBe('a')
+    }
   })
   it('ships individual seals only by rail and excludes legacy seal fields from that payload', () => {
     const zpu = [{ zpu: '0001', sealTypeId: 'type-a' }, { zpu: '0002', sealTypeId: 'type-b' }]

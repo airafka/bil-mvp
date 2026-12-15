@@ -43,13 +43,13 @@ public class ReceivingOrderStore {
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into receiving_order_container "
-                        + "(id, receiving_order_id, container_id, empty, owner_container_id, seal_numbers, danger_class_id) values (?, ?, ?, ?, ?, ?, ?)",
+                        + "(id, receiving_order_id, container_id, empty, owner_container_id, seal_numbers) values (?, ?, ?, ?, ?, ?)",
                 orderContainerId,
                 orderId,
                 container.containerId(),
-                container.empty(), container.ownerClientId() == null ? defaultOwner : container.ownerClientId(), container.sealNumbers(), container.hazardClassId()
+                container.empty(), container.ownerClientId() == null ? defaultOwner : container.ownerClientId(), container.sealNumbers()
         );
-        for (var cargo : container.cargoItems()) insertCargo(orderContainerId, cargo);
+        for (var cargo : container.cargoItems()) OrderCargoStore.RECEIVING.insert(jdbcTemplate, orderContainerId, cargo);
     }
 
     public CreatedOrderResponse createRailway(CreateOrderRequest request) {
@@ -184,18 +184,18 @@ public class ReceivingOrderStore {
                 """
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        oc.owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
-                       oc.danger_class_id, hc.code as danger_class_name,
+                       item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                 from receiving_order_container oc
                 join container c on c.id = oc.container_id
                 left join container_owner_current stock on stock.container_id = oc.container_id
                 left join client owner on owner.id = oc.owner_container_id
-                left join danger_class hc on hc.id = oc.danger_class_id
                 left join receiving_order_container_item item on item.receiving_order_container_id = oc.id
                     and item.etsng_code_id <> empty_container_etsng_id()
+                left join danger_class hc on hc.id = item.danger_class_id
                 left join etsng_code e on e.id = item.etsng_code_id
                 where oc.receiving_order_id = ?
-                order by c.code
+                order by c.code, item.id
                 """,
                 (resultSet, rowNumber) -> container(resultSet),
                 id
@@ -219,7 +219,6 @@ public class ReceivingOrderStore {
             select distinct wc.id as task_id, c.container_type, wc.container_id, c.code as container_name, wc.net_weight=0 as empty,
               wc.owner_container_id as owner_container_id,
               owner.name as owner_container_name,wc.seal_numbers,wc.seal_type_id,wc.seal_type_name, wc.zpu,
-              hazard.danger_class_id,hc.code as danger_class_name,
               null::uuid as etsng_code_id,null::text as etsng_code_name,null::numeric as wight_net,coalesce(stock.status,'DEPARTED') as container_status
             from receiving_order r join waybill w on w.receiving_order_id=r.id
             join waybill_railway_carriage rc on rc.waybill_id=w.id
@@ -227,10 +226,6 @@ public class ReceivingOrderStore {
             join container c on c.id=wc.container_id
             left join client owner on owner.id=wc.owner_container_id
             left join container_owner_current stock on stock.container_id=wc.container_id
-            left join lateral (select case when count(distinct dp.danger_class_id)=1 then (array_agg(distinct dp.danger_class_id))[1] end as danger_class_id
-              from waybill_product wp join danger_product dp on dp.id=wp.danger_product_id
-              where wp.waybill_id=w.id and wp.etsng_code_id <> empty_container_etsng_id()) hazard on wc.net_weight > 0
-            left join danger_class hc on hc.id=hazard.danger_class_id
             where r.id=? order by c.code
             """, (rs,n)->container(rs, WaybillZpu.read(rs)),id);
     }
@@ -255,7 +250,7 @@ public class ReceivingOrderStore {
             }
 
             for (var c : request.containers()) {
-                if (c.sealNumbers() != null || c.hazardClassId() != null
+                if (c.sealNumbers() != null || !c.cargoItems().isEmpty()
                         || (c.legacyRailwaySealType() != null && !c.legacyRailwaySealType().isNull()))
                     throw new ApiException(HttpStatus.BAD_REQUEST,"WAYBILL_ATTRIBUTES_READ_ONLY","ЗПУ и класс опасности ЖД-поставки берутся из накладной");
                 int changed=jdbcTemplate.update("""
@@ -271,9 +266,10 @@ public class ReceivingOrderStore {
         var seen = new java.util.HashSet<UUID>();
         for (var c : request.containers()) {
             if (!seen.add(c.containerId())) throw new ApiException(HttpStatus.BAD_REQUEST, "DUPLICATE_CONTAINER", "КТК указан дважды");
-            int count = jdbcTemplate.update("update receiving_order_container set owner_container_id = coalesce(?::uuid,(select default_container_owner_id from receiving_order where id=?)), seal_numbers = ?, danger_class_id = ? where receiving_order_id = ? and container_id = ?",
-                    c.ownerClientId(), id, c.sealNumbers(), c.hazardClassId(), id, c.containerId());
+            int count = jdbcTemplate.update("update receiving_order_container set owner_container_id = coalesce(?::uuid,(select default_container_owner_id from receiving_order where id=?)), seal_numbers = ? where receiving_order_id = ? and container_id = ?",
+                    c.ownerClientId(), id, c.sealNumbers(), id, c.containerId());
             if (count != 1) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
+            OrderCargoStore.RECEIVING.updateClasses(jdbcTemplate, id, c.containerId(), c.cargoItems());
         }
         if(request.defaultContainerOwnerId()!=null && !request.defaultContainerOwnerId().equals(previousDefault)) {
             jdbcTemplate.update("update receiving_order set default_container_owner_id=? where id=?",request.defaultContainerOwnerId(),id);
@@ -435,15 +431,6 @@ public class ReceivingOrderStore {
                 carriagesByWaybill.getOrDefault(header.id(), List.of()),
                 productsByWaybill.getOrDefault(header.id(), List.of())
         )).toList();
-    }
-
-    private void insertCargo(UUID orderContainerId, CargoRequest cargo) {
-        if (cargo == null) return;
-        jdbcTemplate.update(
-                "insert into receiving_order_container_item "
-                        + "(id, receiving_order_container_id, etsng_code_id, wight_net) values (?, ?, ?, ?)",
-                UUID.randomUUID(), orderContainerId, cargo.etsngCodeId(), cargo.weight()
-        );
     }
 
     private record OrderHeader(

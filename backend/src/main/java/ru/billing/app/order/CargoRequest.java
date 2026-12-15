@@ -20,7 +20,11 @@ public record CargoRequest(
         @NotNull(message = "Масса обязательна")
         @DecimalMin(value = "0.001", message = "Масса должна быть больше нуля")
         @Digits(integer = 12, fraction = 3, message = "Масса должна содержать не более трёх знаков после запятой")
-        @JsonAlias("wightNet") BigDecimal weight
+        @JsonAlias("wightNet") BigDecimal weight,
+        @JsonAlias({"dangerClass", "dangerClassId"}) @JsonDeserialize(converter = EntityReference.Id.class) UUID hazardClassId
 ) {
+    public CargoRequest(UUID etsngCodeId, BigDecimal weight) {
+        this(etsngCodeId, weight, null);
+    }
 }
 

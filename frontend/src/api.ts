@@ -43,7 +43,7 @@ export function getOrders(apiPath: string, page: number, size = 20, query = '', 
   return request<PagedResponse<OrderSummary>>(`${apiPath}?page=${page}&size=${size}&query=${encodeURIComponent(query)}&orderStatus=${encodeURIComponent(status)}`)
 }
 
-export function updateOrderContainerAttributes(apiPath: string, id: string, containers: Array<import('./domain').ReceivingContainerAttributes & { containerId: string }>, defaultContainerOwnerId?: string, additions: Array<{container: CreateOrderPayload['containers'][number]; railwayCarriageId?: string}> = [], metadata?: { plannedAt: string | null; consignor: string | null; consignee: string | null }) {
+export function updateOrderContainerAttributes(apiPath: string, id: string, containers: Array<import('./domain').ReceivingContainerAttributes & { containerId: string; cargoItems?: { id: string; hazardClassId: string | null }[] }>, defaultContainerOwnerId?: string, additions: Array<{container: CreateOrderPayload['containers'][number]; railwayCarriageId?: string}> = [], metadata?: { plannedAt: string | null; consignor: string | null; consignee: string | null }) {
   return request<OrderDetails>(`${apiPath}/${id}/containers`, { method: 'PATCH', body: JSON.stringify({ containers, ...(metadata ? { metadata } : {}), ...(defaultContainerOwnerId ? { defaultContainerOwnerId } : {}), ...(additions.length ? { additions } : {}) }) })
 }
 

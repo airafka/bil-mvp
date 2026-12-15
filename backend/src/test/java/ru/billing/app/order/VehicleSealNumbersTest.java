@@ -22,9 +22,9 @@ class VehicleSealNumbersTest {
         new ShippingOrderStore(jdbc).insertContainer(order, null, container);
 
         verify(jdbc).update(startsWith("insert into receiving_order_container "), any(UUID.class), eq(order),
-                eq(container.containerId()), eq(true), isNull(), eq("0001, 0023"), isNull());
+                eq(container.containerId()), eq(true), isNull(), eq("0001, 0023"));
         verify(jdbc).update(startsWith("insert into shipping_order_container "), any(UUID.class), eq(order),
-                isNull(), eq(container.containerId()), eq(true), isNull(), eq("0001, 0023"), isNull());
+                isNull(), eq(container.containerId()), eq(true), isNull(), eq("0001, 0023"));
         verify(jdbc, never()).update(contains("seal_type"), any(Object[].class));
     }
 

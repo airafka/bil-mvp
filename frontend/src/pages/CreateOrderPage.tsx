@@ -31,6 +31,7 @@ import {
   findContainerArea,
   initialOrderFormState,
   setContainerCargoItems,
+  withCargoItems,
   setContainerEmpty,
   type SelectedContainer,
   type OrderFormState,
@@ -58,6 +59,7 @@ export function CreateOrderPage({ config }: { config: OrderConfig }) {
   const [contracts, setContracts] = useState<import('../domain').ContractOption[]>([])
   const [clients, setClients] = useState<ReferenceOption[]>([])
   const [containers, setContainers] = useState<ReferenceOption[]>([])
+  const [hazardOptions, setHazardOptions] = useState<ReferenceOption[]>([])
   const [cargoOptions, setCargoOptions] = useState<ReferenceOption[]>([])
   const [railwayCarriages, setRailwayCarriages] = useState<ReferenceOption[]>([])
   const [terminalArea, setTerminalArea] = useState<TerminalAreaOption | null>(null)
@@ -78,17 +80,19 @@ const navigate = useNavigate()
       getReferenceOptions('clients'),
       getReferenceOptions('containers'),
       getReferenceOptions('etsng-codes'),
+      getReferenceOptions('hazard-classes'),
       getReferenceOptions('railway-carriages'),
       getTerminalAreas(),
       getTransportTypes(),
       getContracts(),
     ])
-      .then(([clientOptions, containerOptions, etsngOptions, carriageOptions, terminalAreas, transportOptions, contractOptions]) => {
+      .then(([clientOptions, containerOptions, etsngOptions, hazardClasses, carriageOptions, terminalAreas, transportOptions, contractOptions]) => {
         const containerArea = findContainerArea(terminalAreas)
         setContracts(contractOptions)
         setClients(clientOptions)
         setContainers(containerOptions)
         setCargoOptions(etsngOptions)
+        setHazardOptions(hazardClasses)
         setRailwayCarriages(carriageOptions)
         setTerminalArea(containerArea)
         setTransportTypes(filterTransportTypes(transportOptions))
@@ -511,8 +515,10 @@ const changeFillingType = (fillingType: FillingType) => {
                     <OrderContainerTable
    railwayShipping rows={carriage.containers.map((c,index) => ({ ...c, key:String(index), containerId:c.id }))}
    options={containers} selectedIds={form.railwayCarriages.flatMap(w => w.containers.map(c => c.id))} ownerReadOnly allowEmptyEdit
-   onSelect={(key,id) => { const option=containers.find(c=>c.id===id); updateRailwayContainer(carriage.key,Number(key),{ id,name:option?.name ?? '',empty:false,etsngCodeId:'',weight:'',zpu:[],sealNumbers:null,hazardClassId:null }) }}
-   onChange={(key,change) => { const c=carriage.containers[Number(key)]; updateRailwayContainer(carriage.key,Number(key),{ ...change,...(change.empty ? { etsngCodeId:'',weight:'' } : { etsngCodeId:c.etsngCodeId,weight:c.weight }) }) }}
+   onSelect={(key,id) => { const option=containers.find(c=>c.id===id); updateRailwayContainer(carriage.key,Number(key),{ id,name:option?.name ?? '',empty:false,etsngCodeId:'',weight:'',zpu:[],sealNumbers:null,cargoItems:undefined }) }}
+   onChange={(key,change) => updateRailwayContainer(carriage.key,Number(key),{
+     ...change, ...(change.empty && { etsngCodeId:'', weight:'', cargoItems:undefined })
+   })}
    onRemove={key => updateRailwayCarriage(carriage.key,item=>({ ...item,containers:item.containers.filter((_,index)=>index!==Number(key)) }))} />
                     <button type="button" className="railway-add-container-button" onClick={() => addRailwayContainer(carriage.key)}>⊕ Добавить КТК</button>
                   </article>
@@ -528,18 +534,15 @@ const changeFillingType = (fillingType: FillingType) => {
 
             {form.fillingType === 'ALL' && (loadedRailwayContainers.length === 0 ? (
               <div className="all-empty-message"><span>✓</span><div><strong>Все выбранные КТК порожние</strong><p>Данные о грузе заполнять не требуется.</p></div></div>
-            ) : <div className="cargo-table">
-              <div className="cargo-table-header railway-cargo-grid"><span>Вагон</span><span>КТК</span><span>Груз</span><span>Масса брутто, кг</span></div>
-              {loadedRailwayContainers.map(({ carriage, carriageIndex, container }) => {
-                const containerIndex = carriage.containers.indexOf(container)
-                return <div className="cargo-row railway-cargo-grid" key={`${carriage.key}-${container.id}`}>
-                  <strong>{railwayCarriages.find((option) => option.id === carriage.railwayCarriageId)?.name ?? `Вагон ${carriageIndex + 1}`}</strong>
-                  <strong>{container.name}</strong>
-                  <label className="field"><UiSelect value={container.etsngCodeId} onChange={(event) => updateRailwayContainer(carriage.key, containerIndex, { etsngCodeId: event.target.value })}><option value="" hidden disabled />{cargoOptions.map((cargo) => <option key={cargo.id} value={cargo.id}>{cargo.name}</option>)}</UiSelect></label>
-                  <label className="field weight-field"><UiInput type="text" inputMode="decimal" placeholder="0.000" value={container.weight} onChange={(event) => updateRailwayContainer(carriage.key, containerIndex, { weight: event.target.value })} /></label>
-                </div>
-              })}
-            </div>)}
+            ) : <VehicleCargoEditor containers={loadedRailwayContainers.map(row => row.container)}
+              cargoOptions={cargoOptions} hazardOptions={hazardOptions} disabled={submitting}
+              wagonNames={new Map(loadedRailwayContainers.map(({ carriage, carriageIndex, container }) => [
+                container.id, railwayCarriages.find(option => option.id === carriage.railwayCarriageId)?.name ?? String(carriageIndex + 1),
+              ]))}
+              onChange={(id, items) => {
+                const row = loadedRailwayContainers.find(row => row.container.id === id)
+                if (row) updateRailwayContainer(row.carriage.key, row.carriage.containers.indexOf(row.container), withCargoItems(row.container, items))
+              }} />)}
 
 </div>
         )}
@@ -553,7 +556,7 @@ const changeFillingType = (fillingType: FillingType) => {
                 <div><strong>Все выбранные КТК порожние</strong><p>Данные о грузе заполнять не требуется.</p></div>
               </div>
             ) : (
-              <VehicleCargoEditor containers={loadedContainers} cargoOptions={cargoOptions} disabled={submitting}
+              <VehicleCargoEditor containers={loadedContainers} cargoOptions={cargoOptions} hazardOptions={hazardOptions} disabled={submitting}
                 onChange={(id, items) => setForm(state => setContainerCargoItems(state, id, items))} />
             )}
           </div>

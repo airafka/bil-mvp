@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 const base = process.env.BASE_URL
 assert.ok(base, 'Set BASE_URL to an isolated test stack')
 const sealTypeId = process.env.TEST_SEAL_TYPE_ID
-const hazardClassId = process.env.TEST_HAZARD_CLASS_ID
 const modelId = process.env.TEST_MODEL_ID
-assert.ok(sealTypeId && hazardClassId && modelId, 'Seed isolated test catalogs and set TEST_*_ID')
+assert.ok(sealTypeId && modelId, 'Seed isolated test catalogs and set TEST_*_ID')
 async function call(path, body, expected = 200, method = 'POST') {
   const response = await fetch(base + path, body === undefined ? {} : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const result = await response.json()
@@ -19,7 +18,7 @@ const c = containers.find(c => c.type === 'STANDARD_20')
 const c2 = containers.find(item => item.id !== c.id && item.type === 'STANDARD_20')
 assert.ok(contract && c && c2 && cars.length)
 const missing = '00000000-0000-0000-0000-000000000999'
-const attrs = { ownerClientId: clients[0].id, sealNumbers: '0001, 0002', hazardClassId }
+const attrs = { ownerClientId: clients[0].id, sealNumbers: '0001, 0002' }
 const common = { clientId: contract.clientId, contractId: contract.id, terminalAreaId: areas[0].id, transportType: 'VEHICLE', containers: [{ containerId: c.id, empty: true, cargo: null, ...attrs }] }
 const equal = (row, expected = attrs) => {
   for (const [key,value] of Object.entries(expected)) assert.equal(row[key],value,key)
@@ -35,9 +34,8 @@ for (const kind of ['receiving','shipping']) {
   equal((await call(path+'/'+created.id)).containers[0])
   const legacy=await call(path,{...common,containers:[{containerId:c.id,empty:true,cargo:null}]},201)
   assert.equal((await call(path+'/'+legacy.id)).containers[0].ownerClientId ?? null,null)
-  for (const key of ['ownerClientId','hazardClassId']) {
-    await call(path,{...common,containers:[{...common.containers[0],[key]:missing}]},404)
-  }
+  assert.ok(!('hazardClassId' in (await call(path+'/'+created.id)).containers[0]))
+  if (kind === 'receiving') await call(path,{...common,containers:[{...common.containers[0],ownerClientId:missing}]},404)
   await call(path,{...common,containers:[{...common.containers[0],sealNumbers:'1'.repeat(1001)}]},400)
   const patch={containers:[{containerId:c.id,...attrs,sealNumbers:'  0009  '}]}
   equal((await call(path+'/'+created.id+'/containers',patch,200,'PATCH')).containers[0],{...attrs,sealNumbers:'0009'})
@@ -45,7 +43,7 @@ for (const kind of ['receiving','shipping']) {
   assert.equal((await call(path+'/'+created.id)).containers[0].sealNumbers,'0009')
   await call(path+'/'+created.id+'/containers',{containers:[patch.containers[0],patch.containers[0]]},400,'PATCH')
   assert.equal((await call(path+'/'+created.id)).containers[0].sealNumbers,'0009')
-  const cleared=await call(path+'/'+created.id+'/containers',{containers:[{containerId:c.id,ownerClientId:null,sealNumbers:' ',hazardClassId:null}]},200,'PATCH')
+  const cleared=await call(path+'/'+created.id+'/containers',{containers:[{containerId:c.id,ownerClientId:null,sealNumbers:' '}]},200,'PATCH')
   assert.equal(cleared.containers[0].sealNumbers ?? null,null)
   await call(path+'/'+created.id+'/containers',{containers:[{containerId:c.id,...attrs}]},200,'PATCH')
   await call(path+'/'+created.id+'/status',{status:'CONFIRMED',expectedStatus:'DRAFT'},200,'PATCH')

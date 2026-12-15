@@ -8,7 +8,7 @@ const bill: SelectedWaybill = { id:'bill',number:'1',groupKey:'group',departureS
 it('uses the receipt default owner instead of the waybill owner string and carries source attributes',()=>{
   const rows=receivingWaybillRows([bill,bill],'owner',[{id:'owner',name:'Выбранный собственник'}])
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toMatchObject({ownerClientId:'owner',ownerClientName:'Выбранный собственник',hazardClassId:'hazard',sealNumbers:'0001',empty:false})
+  expect(rows[0]).toMatchObject({ownerClientId:'owner',ownerClientName:'Выбранный собственник',sealNumbers:'0001',empty:false})
 })
 it('keeps every number paired with its own type when a waybill is selected', () => {
   const zpu = [{ zpu: '001', zpuType: 'закрутка' }, { zpu: '002', zpuType: 'Иностранное ЗПУ' }]
@@ -34,7 +34,7 @@ it('carries the warehouse status for each container selected from a railway wayb
 })
 
 it('does not choose one danger class when products have different classes',()=>{
-  expect(receivingWaybillRows([{...bill,products:[...bill.products,{...bill.products[0],id:'other',hazardClassId:'different'}]}],'owner',[])[0].hazardClassId).toBeNull()
+  expect(receivingWaybillRows([{...bill,products:[...bill.products,{...bill.products[0],id:'other',hazardClassId:'different'}]}],'owner',[])[0]).not.toHaveProperty('hazardClassId')
 })
 
 it('keeps individual owners separate from the default and from other containers',()=>{

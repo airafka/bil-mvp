@@ -8,9 +8,9 @@ async function api(path,body,status=200,method='POST') {
  const value=await response.json();assert.equal(response.status,status,path+': '+JSON.stringify(value));return value
 }
 const [products,classes,contracts,containers,cars,cargo,areas]=await Promise.all(['danger-products','hazard-classes','contracts','containers','railway-carriages','etsng-codes','terminal-areas'].map(k=>api('/api/references/'+k)))
-const safe=products.find(p=>p.identifier===-1),none=classes.find(c=>c.name==='Отсутствует')
-assert.equal(safe.name,'неопасный груз');assert.equal(safe.dangerClassId,none.id);assert.equal(safe.dangerClassCode,'0')
-assert.equal(sql(`select code||'|'||code_danger_class||'|'||group_name from danger_class where id='${none.id}'`),'Отсутствует|0|Отсутствует')
+const safe=products.find(p=>p.identifier===-1),none=classes.find(c=>c.name==='Неопасный груз')
+assert.equal(safe.name,'Неопасный груз');assert.equal(safe.dangerClassId,none.id);assert.equal(safe.dangerClassCode,'0')
+assert.equal(sql(`select code||'|'||code_danger_class||'|'||group_name from danger_class where id='${none.id}'`),'Неопасный груз|0|Неопасный груз')
 // Additional reference fixtures exist only in this disposable clone, never in the working database.
 const dangerClass=crypto.randomUUID(),dangerProduct=crypto.randomUUID()
 sql(`insert into danger_class(id,code,code_danger_class,group_name) values ('${dangerClass}','Тестовый класс','9','Тест'); insert into danger_product(id,identifier,name,danger_class_id) values ('${dangerProduct}',999999,'Тестовый опасный груз','${dangerClass}')`)
@@ -26,14 +26,17 @@ const railway=await api('/api/receiving-orders',{clientId:contract.clientId,cont
 const receivingRailway=await api('/api/receiving-orders/'+railway.id)
 assert.equal(receivingRailway.waybills[0].products[0].hazardClassId,dangerClass)
 assert.equal(receivingRailway.waybills[0].products[0].signDanger,'Отсутствует')
-const vehicleBody={clientId:contract.clientId,contractId:contract.id,terminalAreaId:areas[0].id,transportType:'VEHICLE',containers:[{containerId:container.id,empty:false,cargo:{etsngCodeId:cargo[0].id,weight:'1500'},hazardClassId:dangerClass}]}
+const vehicleBody={clientId:contract.clientId,contractId:contract.id,terminalAreaId:areas[0].id,transportType:'VEHICLE',containers:[{containerId:container.id,empty:false,cargo:{etsngCodeId:cargo[0].id,weight:'1500',hazardClassId:dangerClass}}]}
 for(const kind of ['receiving','shipping']) {
  const order=await api('/api/'+kind+'-orders',vehicleBody,201)
  let details=await api('/api/'+kind+'-orders/'+order.id)
- assert.equal(details.containers[0].hazardClassId,dangerClass)
- await api('/api/'+kind+'-orders/'+order.id+'/containers',{containers:[{containerId:container.id,hazardClassId:none.id}]},200,'PATCH')
+ assert.ok(!('hazardClassId' in details.containers[0]))
+ const item=details.containers[0].cargoItems[0]
+ assert.equal(item.hazardClassId,dangerClass)
+ await api('/api/'+kind+'-orders/'+order.id+'/containers',{containers:[{containerId:container.id,cargoItems:[{id:item.id,hazardClassId:none.id}]}]},200,'PATCH')
  details=await api('/api/'+kind+'-orders/'+order.id)
- assert.equal(details.containers[0].hazardClassId,none.id);assert.equal(details.containers[0].hazardClassName,'Отсутствует')
+ assert.equal(details.containers[0].cargoItems[0].hazardClassId,none.id)
+ assert.equal(details.containers[0].cargoItems[0].hazardClassName,none.name)
 }
 const createWith=async p=>api('/api/waybills',{...body,products:[p]},201)
 const defaultBill=await createWith({etsngCodeId:cargo[0].id,weight:'1500',signDanger:'Тестовый класс'})
@@ -47,5 +50,5 @@ for(const invalid of [{danger_product:'abc'},{danger_product:'2147483648'},{dang
  await api('/api/waybills',{...body,products:[{etsngCodeId:cargo[0].id,weight:'1500',...invalid}]},400)
 }
 assert.equal(sql('select count(*) from waybill'),count,'invalid classification must not create a partial waybill')
-assert.equal(sql("select count(*) from pg_constraint where (conrelid='waybill_product'::regclass and confrelid='danger_product'::regclass) or (conrelid in ('receiving_order_container'::regclass,'shipping_order_container'::regclass,'danger_product'::regclass) and confrelid='danger_class'::regclass)"),'4')
+assert.equal(sql("select count(*) from pg_constraint where (conrelid='waybill_product'::regclass and confrelid='danger_product'::regclass) or (conrelid in ('receiving_order_container_item'::regclass,'shipping_order_container_item'::regclass,'danger_product'::regclass) and confrelid='danger_class'::regclass)"),'4')
 console.log('PASS: exact seeds; Waybill → DangerProduct → DangerClass; independent text; UUID/identifier/default inputs; receiving and shipping direct class selection; railway detailed read; invalid input rollback; four FK constraints')
