@@ -47,7 +47,7 @@ export function VehicleCargoEditor({ containers, cargoOptions, hazardOptions, wa
             const option = cargoOptions.find(option => option.id === item.etsngCodeId)
             const name = option?.name.replace(/^\d{6}\s*(?:[—–-]\s*)?/, '') || '—'
             const label = `${container.name}, груз ${cargoIndex + 1}`
-            const update = (field: keyof SelectedContainerCargo, value: string) => onChange(container.id, items.map((cargo, i) => i === cargoIndex ? { ...cargo, [field]: value } : cargo))
+            const update = (field: keyof SelectedContainerCargo, value: string) => onChange(container.id, items.map((cargo, i) => i === cargoIndex ? { ...cargo, [field]: value, ...(field === 'etsngCodeId' && { wightNet: undefined }) } : cargo))
             return <tr key={cargoIndex} className="composition-item">
               <td><UiSelect required disabled={disabled} aria-label={`Код ЕТСНГ: ${label}`} value={item.etsngCodeId} onChange={event => update('etsngCodeId', event.target.value)}>
                 <option value="" hidden disabled />

@@ -121,6 +121,28 @@
 
 Версия схемы и блокировки защищают от сохранения устаревшего размещения и изменения после подтверждения поставки. Перемещения фиксируются в `waybill_container_relocation`: пакет, исходная и целевая накладные, строка и физический КТК, прежний и новый вагон, время. В новых перемещениях накладная сохраняется. Неизменившиеся строки не создают запись аудита. Складские состояния и резервы редактор не меняет. [Проверка вместимости](scripts/waybill-placement-length-check.cjs) и [проверка интерфейса](scripts/waybill-placement-ui.cjs) требуют отдельного стенда с тестовыми данными.
 
+### Груз и ЗПУ по визиту в MVP
+
+V100 создаёт `container_visit_state` с ключом `id`, ссылкой `container_visit_id → container_visit.id`, номером `version_no`, видом операции `operation_type`, временем факта `occurred_at` и временем записи `created_at`. Уникальна пара `(container_visit_id, version_no)`. Триггер после вставки визита берёт время `ARRIVAL` и находит строку поставки через `receiving_container_owner_history_id`, `order_id`, `container_id` и `visit_receiving_tasks.task_id`. Первичное заполнение старых визитов пропускает аннулированные визиты и записи без восстанавливаемого источника.
+
+Обе дочерние таблицы имеют собственный `id` и ссылку `container_visit_state_id → container_visit_state.id`.
+
+| Назначение | КП-Авто | КП-ЖД |
+| --- | --- | --- |
+| `container_visit_state_item.etsng_code_id`, `danger_class_id` | Каждая позиция `receiving_order_container_item` | Каждая физическая позиция `waybill_product_details`. Сохраняется только класс опасности |
+| `wight_gross`, кг | `receiving_order_container_item.wight_gross` | При одном грузе — `waybill_container.net_weight` конкретного КТК. При нескольких грузах на одном КТК — `waybill_product.weight` каждой позиции |
+| `wight_net`, кг | `receiving_order_container_item.wight_net` | `NULL` |
+| `container_visit_state_zpu.zpu`, `seal_type_id` | Все `receiving_order_container_zpu.zpu`, тип пустой | Все `waybill_zpu.zpu` и индивидуальные `waybill_zpu.seal_type_id → seal_type.id` |
+
+В ЖД-поставке при отсутствии входного нетто оно уже вычислено при сохранении накладной из брутто КТК и тары. Нулевое нетто ЖД или `receiving_order_container.empty = true` даёт только позицию 391498. В смешанной накладной этот код исключается из числа физических грузов. Правило веса сверено с `ReceivingRailwayRouteChainPackageExportService` в dev_back.
+
+- `GET /api/references/containers?limit=100&includeOpenVisits=true` дополняет обычную выборку справочника всеми КТК открытых неаннулированных визитов без повторов. Параметр `q` ограничивает обе части по номеру.
+- `GET /api/containers/{id}/visit-state` возвращает `state` текущего визита. Без состояния поле отсутствует. В `state` передаются `id`, `containerVisitId`, `versionNo`, `operationType`, `occurredAt` в UTC, `empty`, `cargoItems[]` и `zpu[]`. У порожнего КТК массив физических грузов пуст.
+- `GET /api/container-visits/{id}/states` возвращает все версии указанного визита в порядке `versionNo`.
+- В `POST /api/shipping-orders` и при добавлении через `PATCH /api/shipping-orders/{id}/containers` форма передаёт `containerVisitStateId` вместе с реквизитами КТК. BE проверяет принадлежность выбранной версии действующему визиту и сохраняет ссылку в `shipping_order_container.container_visit_state_id`. Вручную созданный черновик до приёмки может иметь пустую ссылку.
+- В `GET /api/shipping-orders/{id}` у строки черновика видны сохранённый `containerVisitStateId` и доступный `availableVisitStateId`, если они заданы. `POST /api/shipping-orders/{id}/containers/{containerId}/refresh-visit-state` с телом `{"containerVisitStateId":"<UUID доступной версии>"}` заменяет порожность, позиции и ЗПУ указанного КТК в черновике. Типы переносятся только в ЖД-вывоз.
+- При `POST /api/routes/{id}/confirm` расхождение сохранённой и актуальной версий номерного вывоза после проверки доступности КТК даёт HTTP 409 `CONTAINER_VISIT_STATE_CHANGED`. Пользователь обновляет состав в черновике и повторяет подтверждение. Сравниваются идентификаторы версий. Ручная корректировка реквизитов в черновике не изменяет историю визита.
+
 **Масса позиции груза.** Для поставки КП-Авто и вывоза КП-Авто и КП-ЖД каждая строка `receiving_order_container_item` или `shipping_order_container_item` хранит брутто груза без тары КТК в `wight_gross` и отдельно указанное нетто в `wight_net`. Оба поля имеют тип `numeric(15,3)`, единица измерения — кг. До V98 интерфейс записывал брутто в прежний столбец `wight_net`. V98 переименовывает его в `wight_gross` с сохранением всех значений и добавляет новый пустой `wight_net`.
 
 При создании заявки и добавлении КТК в черновик в `cargoItems[]` или `cargo` для физического груза обязательно положительное `wightGross`. Поле `wightNet` необязательно. Если нетто не передано, в БД остаётся `NULL`. Для совместимости API также принимает и возвращает `weight` как брутто. На вкладке «Груз» вводится и отображается только `wightGross`. Для ЖД-поставки действуют правила накладной.

@@ -182,7 +182,7 @@ public class ReceivingOrderStore {
 
         List<OrderContainerDetails> containers = headers.getFirst().transportType() == TransportType.RAILWAY ? loadRailwayContainers(id) : jdbcTemplate.query(
                 """
-                select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
+                select oc.id as task_id, null::uuid as container_visit_state_id, null::uuid as available_visit_state_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        oc.owner_container_id, owner.name as owner_container_name,
                        array(select z.zpu from receiving_order_container_zpu z
                              where z.receiving_order_container_id = oc.id order by z.zpu, z.id) as zpu_numbers,
@@ -218,7 +218,7 @@ public class ReceivingOrderStore {
 
     private List<OrderContainerDetails> loadRailwayContainers(UUID id) {
         return jdbcTemplate.query("""
-            select distinct wc.id as task_id, c.container_type, wc.container_id, c.code as container_name, wc.net_weight=0 as empty,
+            select distinct wc.id as task_id, null::uuid as container_visit_state_id, null::uuid as available_visit_state_id, c.container_type, wc.container_id, c.code as container_name, wc.net_weight=0 as empty,
               wc.owner_container_id as owner_container_id,
               owner.name as owner_container_name,wc.seal_numbers,wc.seal_type_id,wc.seal_type_name, wc.zpu,
               null::uuid as etsng_code_id,null::text as etsng_code_name,null::numeric as wight_gross,null::numeric as wight_net,coalesce(stock.status,'DEPARTED') as container_status

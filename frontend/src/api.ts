@@ -118,6 +118,21 @@ export function finishContainerOrder(apiPath: string, id: string) {
   return request<import('./domain').CreatedOrder>(apiPath + '/' + id + '/events', { method: 'POST', body: JSON.stringify({ eventCode: apiPath === '/api/receiving-orders' ? 'UNLOAD_FINISH' : 'LOAD_FINISH' }) })
 }
 
+export function getOrderContainerOptions(shipping: boolean) {
+  return shipping
+    ? request<ReferenceOption[]>('/api/references/containers?limit=100&includeOpenVisits=true')
+    : getReferenceOptions('containers')
+}
+
+export function getVisitState(id: string) {
+  return request<{ state: import('./domain').VisitState | null }>(`/api/containers/${id}/visit-state`)
+}
+
+export function refreshVisitState(orderId: string, containerId: string, containerVisitStateId: string) {
+  return request<OrderDetails>(`/api/shipping-orders/${orderId}/containers/${containerId}/refresh-visit-state`,
+    { method: 'POST', body: JSON.stringify({ containerVisitStateId }) })
+}
+
 export function getContainerStock(query = '', clientId = '', status = '', page = 0, containerType?: ContainerType) {
   return request<PagedResponse<import('./containerStock').StockOwner>>('/api/container-owners?' + new URLSearchParams({
     query, page: String(page), ...(clientId ? { clientId } : {}), ...(status ? { status } : {}), ...(containerType ? { containerType } : {}),

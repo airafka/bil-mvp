@@ -11,6 +11,8 @@ const groups = [
   ['Заявки на поставку', 'receiving_order'], ['Заявки на вывоз', 'shipping_order'],
   ['Заявки на смену собственника', 'service_order'],
   ['Рейсы', 'route'], ['Накладные', 'waybill'], ['Визиты КТК', 'container_visit'],
+  ['Состояния визитов', 'container_visit_state'], ['Позиции груза в визитах', 'container_visit_state_item'],
+  ['ЗПУ в визитах', 'container_visit_state_zpu'],
   ['Назначения собственников', 'container_period'], ['Остатки КТК', 'container_owner'],
   ['События истории КТК', 'container_owner_history'],
 ] as const

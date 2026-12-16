@@ -183,7 +183,20 @@ export type ReceivingContainerAttributes = {
   sealNumbers?: string | null
 }
 
+export type VisitState = {
+  id: string
+  containerVisitId: string
+  versionNo: number
+  operationType: 'ARRIVAL' | 'STUFFING' | 'UNSTUFFING'
+  occurredAt: string
+  empty: boolean
+  cargoItems: OrderCargoDetails[]
+  zpu: WaybillZpu[]
+}
+
 export type OrderContainerDetails = ReceivingContainerAttributes & {
+  containerVisitStateId?: string
+  availableVisitStateId?: string
   taskId?: string
   containerType?: ContainerType
   containerStatus?: string | null

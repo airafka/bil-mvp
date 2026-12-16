@@ -207,22 +207,54 @@ public class ShippingOrderStore {
         return jdbcTemplate.queryForObject("select (select client_id from container_owner_current where container_id=?)", UUID.class, containerId);
     }
     UUID insertContainer(UUID orderId, UUID carriageRowId, OrderContainerRequest container) {
+        VisitState.checkSelection(jdbcTemplate, container.containerId(), container.containerVisitStateId());
         boolean railway = carriageRowId != null;
         var seals = orderSeals(railway, container.zpu(), container.sealNumbers(), container.legacyRailwaySealType());
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into shipping_order_container "
-                        + "(id, shipping_order_id, shipping_order_railway_carriage_id, container_id, empty, container_owner_id) "
-                        + "values (?, ?, ?, ?, ?, ?)",
+                        + "(id, shipping_order_id, shipping_order_railway_carriage_id, container_id, empty, container_owner_id, container_visit_state_id) "
+                        + "values (?, ?, ?, ?, ?, ?, ?)",
                 orderContainerId,
                 orderId,
                 carriageRowId,
                 container.containerId(),
-                container.empty(), registryOwner(container.containerId())
+                container.empty(), registryOwner(container.containerId()), container.containerVisitStateId()
         );
         OrderZpuStore.SHIPPING.add(jdbcTemplate, orderContainerId, seals);
         for (var cargo : container.cargoItems()) OrderCargoStore.SHIPPING.insert(jdbcTemplate, orderContainerId, cargo);
         return orderContainerId;
+    }
+
+    void refreshVisitState(UUID orderId, UUID containerId, UUID expectedStateId) {
+        var headers = jdbcTemplate.query("select order_status, transport_type from shipping_order where id=? for update",
+                (rs,n) -> List.of(rs.getString(1), rs.getString(2)), orderId);
+        if (headers.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Заявка не найдена");
+        if (!"DRAFT".equals(headers.getFirst().getFirst()))
+            throw new ApiException(HttpStatus.CONFLICT, "CONTAINER_ATTRIBUTES_NOT_EDITABLE",
+                    "Груз и ЗПУ можно обновить только в черновике вывоза");
+        boolean railway = "RAILWAY".equals(headers.getFirst().getLast());
+        ContainerLocks.lockCurrentOwners(jdbcTemplate, List.of(containerId));
+        var rows = jdbcTemplate.query("select id from shipping_order_container where shipping_order_id=? and container_id=?",
+                (rs,n) -> rs.getObject(1, UUID.class), orderId, containerId);
+        if (rows.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
+        UUID rowId = rows.getFirst();
+        var state = VisitState.current(jdbcTemplate, containerId);
+        if (state == null || !state.id().equals(expectedStateId)) throw VisitState.changed();
+        if (!state.empty() && (state.cargoItems().isEmpty() || state.cargoItems().stream()
+                .anyMatch(item -> item.wightGross().signum() <= 0 || item.wightGross().precision() - item.wightGross().scale() > 12)))
+            throw new ApiException(HttpStatus.CONFLICT, "INVALID_VISIT_CARGO_WEIGHT",
+                    "Проверьте массу каждой позиции груза в поставке. Невозможно заполнить вывоз.");
+        // The document trigger maintains the 391498 marker when empty changes.
+        jdbcTemplate.update("delete from shipping_order_container_item where shipping_order_container_id=? and etsng_code_id<>empty_container_etsng_id()", rowId);
+        jdbcTemplate.update("update shipping_order_container set empty=?, container_visit_state_id=? where id=?",
+                state.empty(), state.id(), rowId);
+        for (var item : state.cargoItems()) {
+            OrderCargoStore.SHIPPING.insert(jdbcTemplate, rowId,
+                    new CargoRequest(item.etsngCodeId(), item.wightGross(), item.wightNet(), item.hazardClassId()));
+        }
+        var seals = railway ? state.zpu() : state.zpu().stream().map(z -> new WaybillZpu(z.zpu(), null)).toList();
+        OrderZpuStore.SHIPPING.replace(jdbcTemplate, orderId, containerId, seals);
     }
 
     private List<WaybillZpu> orderSeals(boolean railway, List<WaybillZpu> seals, String numbers, JsonNode legacyType) {
@@ -246,7 +278,8 @@ public class ShippingOrderStore {
     private List<OrderContainerDetails> loadContainers(UUID orderId) {
         return OrderContainerDetails.merge(jdbcTemplate.query(
                 """
-                select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
+                select oc.id as task_id, oc.container_visit_state_id, cur.container_visit_state_id as available_visit_state_id,
+                       c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name,
                        array(select z.zpu from shipping_order_container_zpu z
                              where z.shipping_order_container_id = oc.id order by z.zpu, z.id) as zpu_numbers,
@@ -256,6 +289,7 @@ public class ShippingOrderStore {
                   join container c on c.id = oc.container_id
                   left join shipping_order so on so.id = oc.shipping_order_id
                   left join container_owner_current stock on stock.container_id = oc.container_id
+                  left join container_visit_state_current cur on cur.container_id = oc.container_id and so.order_status='DRAFT'
                   left join client owner on owner.id = case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end
                   left join shipping_order_container_item item on item.shipping_order_container_id = oc.id
                        and item.etsng_code_id <> empty_container_etsng_id()
@@ -274,7 +308,8 @@ public class ShippingOrderStore {
                 """
                 select sorc.id as carriage_row_id, sorc.railway_carriage_id,
                        rc.code as railway_carriage_code, wagon_owner.name as wagon_owner_name,
-                       oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
+                       oc.id as task_id, oc.container_visit_state_id, cur.container_visit_state_id as available_visit_state_id,
+                       c.container_type, oc.container_id, c.code as container_name, oc.empty,
                        case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end as owner_container_id, owner.name as owner_container_name,
                        seals.zpu, seals.seal_numbers, st.id as seal_type_id, st.code as seal_type_name, item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_gross, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
@@ -288,6 +323,7 @@ public class ShippingOrderStore {
                   left join container c on c.id = oc.container_id
                   join shipping_order so on so.id = sorc.shipping_order_id
                   left join container_owner_current stock on stock.container_id = oc.container_id
+                  left join container_visit_state_current cur on cur.container_id = oc.container_id and so.order_status='DRAFT'
                   left join client owner on owner.id = case when so.order_status = 'DRAFT' then stock.client_id else oc.container_owner_id end
                   left join lateral (
                       select coalesce(jsonb_agg(jsonb_build_object('zpu', z.zpu, 'sealTypeId', z.seal_type_id, 'zpuType', t.code)

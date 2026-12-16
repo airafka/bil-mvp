@@ -1,3 +1,5 @@
+import { selectContainer } from '../visitAutofill'
+import { getOrderContainerOptions, refreshVisitState } from '../api'
 import { validateZpu, vehicleZpuPayload, zpuPayload } from '../containerZpu'
 import { Notification } from '../components/Notification'
 import { RailwayReceivingHierarchy } from '../components/RailwayReceivingHierarchy'
@@ -63,6 +65,8 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
   const [saveMessage, setSaveMessage] = useState('')
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [refreshId, setRefreshId] = useState('')
+  const visitPending = containerAdditions.some(({ container }) => container.visitLookup || container.visitError)
 
   useEffect(() => {
     let active = true
@@ -141,7 +145,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
     setContainerAdditions([])
     if (canEditContainers && !isRailwayReceiving) {
       setAdditionReferencesLoading(true)
-      Promise.all([getReferenceOptions('containers'), getReferenceOptions('etsng-codes'), getReferenceOptions('hazard-classes')])
+      Promise.all([getOrderContainerOptions(config.kind === 'shipping'), getReferenceOptions('etsng-codes'), getReferenceOptions('hazard-classes')])
       .then(([containers,cargo,classes])=>{setContainerOptions(containers);setCargoOptions(cargo);setHazardOptions(classes)})
       .catch(e=>setSaveError(e instanceof Error?e.message:'Не удалось загрузить справочники'))
       .finally(()=>setAdditionReferencesLoading(false))}
@@ -197,7 +201,13 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
       selectedIds={[...numberedContainers.map(c=>c.containerId),...containerAdditions.map(row=>row.container.id)]}
       onAdd={adding?()=>setContainerAdditions(current=>[...current,{key:'new:'+crypto.randomUUID(),railwayCarriageId,container:{id:'',name:'',empty:false,etsngCodeId:'',weight:''}}]):undefined}
       onRemove={adding?key=>setContainerAdditions(current=>current.filter(row=>row.key!==key)):undefined}
-      onSelect={adding?(key,id)=>{const option=containerOptions.find(c=>c.id===id);setContainerAdditions(current=>current.map(row=>row.key===key?{...row,container:{id,name:option?.name??'',empty:false,etsngCodeId:'',weight:''}}:row))}:undefined}
+      onSelect={adding ? (key, id) => {
+        const option = containerOptions.find(c => c.id === id)
+        const container = selectContainer(id, option?.name ?? '', config.kind === 'shipping', isRailwayShipping,
+          resolve => setContainerAdditions(rows => rows.map(row => row.key === key
+            ? { ...row, container: resolve(row.container) } : row)))
+        setContainerAdditions(rows => rows.map(row => row.key === key ? { ...row, container } : row))
+      } : undefined}
       onChange={editing&&canEditContainers?(key,change)=>{
         if(key.startsWith('new:'))setContainerAdditions(current=>current.map(row=>row.key===key?{...row,container:{...row.container,...change,...(change.empty?{etsngCodeId:'',weight:'',cargoItems:undefined}:{})}}:row))
         else setContainerDraft(current=>current.map(row=>row.containerId===key?{...row,...change}:row))
@@ -217,6 +227,20 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
       setOrder(updated)
     } finally { setSaving(false) }
   }
+  async function replaceContents(row: OrderDetails['containers'][number]) {
+    if (!order || saving || !row.availableVisitStateId) return
+    setSaving(true)
+    setSaveMessage('')
+    setSaveError('')
+    try {
+      setOrder(await refreshVisitState(order.id, row.containerId, row.availableVisitStateId))
+      setSaveMessage(`Груз и ЗПУ для КТК ${row.containerName} обновлены`)
+      setRefreshId('')
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Не удалось обновить груз и ЗПУ')
+    } finally { setSaving(false) }
+  }
+
   async function saveOrder() {
     if (!order || saving) return
     setSaving(true)
@@ -261,7 +285,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
 
         </div>
         <div className="view-header-actions">{editing && order && <div className="header-actions">            <button type="button" className="secondary-button" disabled={saving} onClick={() => { setEditing(false); setSelectedRouteId(''); setSaveError('') }}>Отмена</button>
-            <button type="button" className="primary-button" disabled={saving} onClick={saveOrder}>{saving ? 'Сохраняем…' : 'Сохранить'}</button></div>}{(canEditMetadata || canEditRoute || canEditContainers || canEditDefaultOwner) && !editing && <button type="button" className="secondary-button icon-button" disabled={saving} onClick={startEditing} aria-label="Редактировать" title="Редактировать"><ActionIcon name="edit" /></button>}{order && !editing && !saving && statusAction}<Link className="close-button" to={config.listPath} aria-label="Вернуться в реестр" title="Закрыть"><ActionIcon name="close" /></Link></div>
+            <button type="button" className="primary-button" disabled={saving || visitPending} onClick={saveOrder}>{saving ? 'Сохраняем…' : 'Сохранить'}</button></div>}{(canEditMetadata || canEditRoute || canEditContainers || canEditDefaultOwner) && !editing && <button type="button" className="secondary-button icon-button" disabled={saving} onClick={startEditing} aria-label="Редактировать" title="Редактировать"><ActionIcon name="edit" /></button>}{order && !editing && !saving && statusAction}<Link className="close-button" to={config.listPath} aria-label="Вернуться в реестр" title="Закрыть"><ActionIcon name="close" /></Link></div>
       </div>
       {tosDialogOpen && order?.status === 'ACCEPTED' && <TosShipmentDialog order={order} vehicleNumber={assignedRoute?.vehicleNumber}
         onClose={() => setTosDialogOpen(false)} onSent={packetSent} />}
@@ -318,6 +342,18 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
           </div>}
 
           {saveMessage && <Notification kind="success">{saveMessage}</Notification>}
+        {!editing && canAddContainers && config.kind === 'shipping' && numberedContainers
+          .filter(row => row.availableVisitStateId && row.availableVisitStateId !== row.containerVisitStateId)
+          .map(row => <div className="form-section" key={row.containerId}>
+            {refreshId === row.containerId ? <>
+              <p>Заменить груз и ЗПУ для КТК {row.containerName} данными текущего визита? Ручные изменения этих полей будут потеряны.</p>
+              <button type="button" className="secondary-button" disabled={saving} onClick={() => setRefreshId('')}>Отмена</button>
+              <button type="button" className="primary-button" disabled={saving} onClick={() => replaceContents(row)}>Заменить</button>
+            </> : <>
+              <p>Для КТК {row.containerName} появились новые данные визита. Обновите их до подтверждения рейса.</p>
+              <button type="button" className="secondary-button" disabled={saving} onClick={() => setRefreshId(row.containerId)}>Обновить груз и ЗПУ</button>
+            </>}
+          </div>)}
           {activeTab === 2 && <div className="order-route-tab">
             {editing && canEditRoute && order.transportType && <div className="form-section"><RoutePicker routes={routes} routeType={config.kind.toUpperCase() as RouteType} transportType={order.transportType} terminalAreaId={order.terminalArea.id}
               selectedId={selectedRouteId} onSelect={setSelectedRouteId} loading={routesLoading} error={routeError} disabled={saving}
@@ -371,7 +407,7 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
             <VehicleReceivingCargoTable containers={cargoRows} wagonNames={wagonNames} hazardOptions={hazardOptions}
               disabled={saving || additionReferencesLoading} onClassChange={editing && canEditContainers ? changeClass : undefined} />
             {editing && canAddContainers && <AddedContainerCargo rows={containerAdditions} options={cargoOptions}
-              hazardOptions={hazardOptions} wagonNames={wagonNames} disabled={saving || additionReferencesLoading}
+              hazardOptions={hazardOptions} wagonNames={wagonNames} disabled={saving || additionReferencesLoading || visitPending}
               onChange={(id, items) => setContainerAdditions(current => current.map(row => row.container.id === id
                 ? { ...row, container: withCargoItems(row.container, items) } : row))} />}
             {!cargoRows.some(row => !row.empty && (row.cargoItems?.length || row.cargo)) &&

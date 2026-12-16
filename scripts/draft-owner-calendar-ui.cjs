@@ -31,6 +31,10 @@ async function handleRequest({ requestId, request }) {
     const resource = p.split('/').at(-1);
     return fulfill(requestId, resource === 'clients' ? clients : resource === 'containers' ? [{ id: 'added', name: 'ADDED1234567' }] : resource === 'etsng-codes' ? [{ id: 'cargo', name: '123456' }] : []);
   }
+  if (p === '/api/containers/added/visit-state') return fulfill(requestId, { state: {
+    id: 'visit-version', empty: false, zpu: [{ zpu: '001' }, { zpu: '002' }],
+    cargoItems: [{ etsngCodeId: 'cargo', wightGross: 71.125 }, { etsngCodeId: 'cargo', wightGross: 21.5 }],
+  } });
   if (p === '/api/container-owners/lookup') {
     lookupCount++;
     const selected = ownerAt(clock.date);
@@ -98,10 +102,11 @@ async function main() {
     assert.equal(await evaluate('document.querySelectorAll(".waybill-seal-row select").length'), transport === 'VEHICLE' ? 0 : 2);
     await button('⊕ Добавить');
     await fill('[aria-label="Номер КТК — строка 2"]', 'added');
-    await wait('document.querySelector(' + JSON.stringify('[aria-label="Номер ЗПУ 1 — ADDED1234567"]') + ')');
+  await wait('document.querySelector(\'[aria-label="Номер ЗПУ 2 — ADDED1234567"]\')?.value==="002"');
     await fill('[aria-label="Номер ЗПУ 1 — ADDED1234567"]', 'manual-added');
     await button('Груз');
-    await fill('[aria-label="Код ЕТСНГ: ADDED1234567, груз 1"]', 'cargo');
+    await wait('document.querySelector(\'[aria-label="Масса брутто, кг: ADDED1234567, груз 2"]\')?.value==="21.5"');
+  await fill('[aria-label="Код ЕТСНГ: ADDED1234567, груз 1"]', 'cargo');
     await fill('[aria-label="Масса брутто, кг: ADDED1234567, груз 1"]', '123.45');
     await button('КТК');
     await wait('[...document.querySelectorAll(".container-readonly")].length===2 && [...document.querySelectorAll(".container-readonly")].every(e=>e.textContent==="Собственник А")');

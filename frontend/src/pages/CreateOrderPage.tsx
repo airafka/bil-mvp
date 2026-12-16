@@ -1,3 +1,4 @@
+import { selectContainer } from '../visitAutofill'
 import { containerTypeOptions, fillingTypeOptions, type FillingType } from '../domain'
 import { CreationSteps } from '../components/CreationSteps'
 import { useBusinessDateTime } from '../applicationClock'
@@ -14,7 +15,7 @@ import { UiInput, UiSelect } from '../components/FormControls'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { StockOwnerSelect } from '../components/StockOwnerSelect'
-import { createOrder, getContracts, getRoutes, getReferenceOptions, getTerminalAreas, getTransportTypes } from '../api'
+import { createOrder, getContracts, getRoutes, getOrderContainerOptions, getReferenceOptions, getTerminalAreas, getTransportTypes } from '../api'
 import { WaybillSelectionTable } from '../components/WaybillSelectionTable'
 import type {
   GroupedWaybillFilter,
@@ -72,13 +73,15 @@ export function CreateOrderPage({ config }: { config: OrderConfig }) {
   const submitLock = useRef(false)
   const isUnnumberedVehicleShipping = form.fillingType === 'NONE_CONTAINER'
   const nextRailwayKey = useRef(1)
+  const visitPending = [...form.containers, ...form.railwayCarriages.flatMap(w => w.containers)]
+    .some(row => row.visitLookup || row.visitError)
 
 const navigate = useNavigate()
 
   useEffect(() => {
     Promise.all([
       getReferenceOptions('clients'),
-      getReferenceOptions('containers'),
+      getOrderContainerOptions(config.kind === 'shipping'),
       getReferenceOptions('etsng-codes'),
       getReferenceOptions('hazard-classes'),
       getReferenceOptions('railway-carriages'),
@@ -109,7 +112,7 @@ const navigate = useNavigate()
         error instanceof Error ? error.message : 'Не удалось загрузить справочники',
       ))
       .finally(() => setLoadingReferences(false))
-  }, [])
+  }, [config.kind])
 
   useEffect(() => {
     getRoutes().then(setRoutes).catch(() => setRouteLoadError('Не удалось загрузить рейсы')).finally(()=>setRoutesLoading(false))
@@ -172,19 +175,13 @@ const navigate = useNavigate()
     nextRows[rowIndex] = containerId
     setContainerRows(nextRows)
 
+    const option = containers.find(row => row.id === containerId)
+    const selection = option && selectContainer(option.id, option.name, config.kind === 'shipping', false,
+      resolve => setForm(state => ({ ...state, containers: state.containers.map(resolve) })))
     setForm((state) => {
-      const currentById = new Map(state.containers.map((container) => [container.id, container]))
-      const nextContainers = nextRows
-        .filter(Boolean)
-        .map((id) => {
-          const current = currentById.get(id)
-          if (current) return current
-          const option = containers.find((container) => container.id === id)
-          return option
-            ? { id: option.id, name: option.name, empty: false, etsngCodeId: '', weight: '' }
-            : null
-        })
-        .filter((container) => container !== null)
+      const currentById = new Map(state.containers.map(container => [container.id, container]))
+      if (selection) currentById.set(selection.id, selection)
+      const nextContainers = nextRows.flatMap(id => currentById.get(id) ?? [])
 
       return { ...state, containers: nextContainers }
     })
@@ -296,12 +293,12 @@ const changeFillingType = (fillingType: FillingType) => {
             <button
               className="primary-button"
               onClick={goNext}
-              disabled={step === 1 && mainStepInvalid}
+              disabled={step === 1 && mainStepInvalid || contentStep >= 2 && visitPending}
             >
               Далее <span>→</span>
             </button>
           ) : (
-            <button className="primary-button" onClick={submit} disabled={submitting}>
+            <button className="primary-button" onClick={submit} disabled={submitting || visitPending}>
               {submitting ? 'Создаём…' : 'Создать заявку'}
             </button>
           )}
@@ -515,7 +512,14 @@ const changeFillingType = (fillingType: FillingType) => {
                     <OrderContainerTable
    railwayShipping rows={carriage.containers.map((c,index) => ({ ...c, key:String(index), containerId:c.id }))}
    options={containers} selectedIds={form.railwayCarriages.flatMap(w => w.containers.map(c => c.id))} ownerReadOnly allowEmptyEdit
-   onSelect={(key,id) => { const option=containers.find(c=>c.id===id); updateRailwayContainer(carriage.key,Number(key),{ id,name:option?.name ?? '',empty:false,etsngCodeId:'',weight:'',zpu:[],sealNumbers:null,cargoItems:undefined }) }}
+                onSelect={(key, id) => {
+                  const option = containers.find(c => c.id === id)
+                  const selected = selectContainer(id, option?.name ?? '', true, true, resolve =>
+                    updateRailwayCarriage(carriage.key, item => ({ ...item, containers: item.containers.map(resolve) })))
+                  updateRailwayCarriage(carriage.key, item => ({ ...item,
+                    containers: item.containers.map((row, index) => index === Number(key) ? selected : row),
+                  }))
+                }}
    onChange={(key,change) => updateRailwayContainer(carriage.key,Number(key),{
      ...change, ...(change.empty && { etsngCodeId:'', weight:'', cargoItems:undefined })
    })}

@@ -15,14 +15,17 @@ import type {
   WaybillCarriageSummary,
 } from './domain'
 
-export type SelectedContainerCargo = { etsngCodeId: string; weight: string; hazardClassId?: string | null }
-type CargoPayload = { etsngCodeId: string; wightGross: number; hazardClassId?: string }
+export type SelectedContainerCargo = { etsngCodeId: string; weight: string; wightNet?: number; hazardClassId?: string | null }
+type CargoPayload = { etsngCodeId: string; wightGross: number; wightNet?: number; hazardClassId?: string }
 
 export type SelectedContainer = import('./domain').ReceivingContainerAttributes & {
   id: string
   name: string
   empty: boolean
   cargoItems?: SelectedContainerCargo[]
+  containerVisitStateId?: string
+  visitLookup?: symbol
+  visitError?: string
   etsngCodeId: string
   weight: string
 }
@@ -122,6 +125,7 @@ export type CreateOrderPayload = {
   transportType: TransportType
   containers: Array<import('./domain').ReceivingContainerAttributes & {
     containerId: string
+    containerVisitStateId?: string
     cargoItems?: CargoPayload[]
     empty: boolean
     cargo: CargoPayload | null
@@ -134,6 +138,7 @@ export type CreateOrderPayload = {
       containerId: string
       empty: boolean
       cargo: CargoPayload | null
+      containerVisitStateId?: string
       cargoItems?: CargoPayload[]
     }>
   }>
@@ -342,10 +347,12 @@ export function containerPayload(container: SelectedContainer, railwayShipping =
   const items = container.empty ? [] : containerCargoItems(container).map(item => ({
     etsngCodeId: item.etsngCodeId,
     wightGross: Number(item.weight.replace(',', '.')),
+    ...(item.wightNet != null && { wightNet: item.wightNet }),
     ...(item.hazardClassId ? { hazardClassId: item.hazardClassId } : {}),
   }))
   return {
     containerId: container.id,
+    ...(container.containerVisitStateId && { containerVisitStateId: container.containerVisitStateId }),
     ...(container.ownerClientId ? { ownerClientId: container.ownerClientId } : {}),
     ...(container.zpu && { zpu: railwayShipping ? zpuPayload(container.zpu) : vehicleZpuPayload(container.zpu) }),
     ...(container.cargoItems !== undefined ? { cargoItems: items } : {}),

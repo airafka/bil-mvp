@@ -45,6 +45,14 @@ public class ShippingOrderController {
         return service.updateContainerAttributes(id, request);
     }
 
+    public record RefreshState(@jakarta.validation.constraints.NotNull UUID containerVisitStateId) {}
+
+    @PostMapping("/{id}/containers/{containerId}/refresh-visit-state")
+    public OrderDetails refreshVisitState(@PathVariable UUID id, @PathVariable UUID containerId,
+                                          @Valid @RequestBody RefreshState request) {
+        return service.refreshVisitState(id, containerId, request.containerVisitStateId());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CreatedOrderResponse create(@Valid @RequestBody CreateOrderRequest request) {

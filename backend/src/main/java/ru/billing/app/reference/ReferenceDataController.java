@@ -76,9 +76,11 @@ public class ReferenceDataController {
     @GetMapping("/containers")
     public List<ContainerReferenceOption> containers(
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) Integer limit
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = "false") boolean includeOpenVisits
     ) {
-        return referenceDataService.findContainers(q, limit);
+        return includeOpenVisits ? referenceDataService.findShippingContainers(q, limit)
+                : referenceDataService.findContainers(q, limit);
     }
 
     @org.springframework.web.bind.annotation.PatchMapping("/containers/{id}/tare-weight")

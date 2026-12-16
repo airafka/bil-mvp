@@ -20,6 +20,8 @@ export type ContainerTableRow = ReceivingContainerAttributes & {
   empty: boolean
   containerStatus?: string | null
   readOnly?: boolean
+  visitLookup?: symbol
+  visitError?: string
   containerType?: import('../domain').ContainerType | null
   loadCapacity?: number | null
   tareWeight?: number | null
@@ -132,12 +134,14 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
     return <tr key={row.key} data-owner-selected={bulk && ownerSelection.has(row.containerId) || undefined} className={grouped?'container-child-row':undefined}>
       {bulk && <td className="container-owner-choice">{choice(eligible([row]), 'Выбрать КТК ' + row.name)}</td>}
       {!grouped&&<td>{index+1}</td>}
-      <td className="container-number-cell">{onSelect&&rowSelecting?<UiSelect aria-label={'Номер КТК — строка '+(index+1)} value={row.containerId} onChange={event=>onSelect(row.key,event.target.value)}><option value="" hidden disabled />{options.map(option=><option key={option.id} value={option.id} disabled={row.containerId!==option.id&&(selectedIds??rows.map(item=>item.containerId)).includes(option.id)}>{option.name}</option>)}</UiSelect>:<span>{row.name}</span>}</td>
+      <td className="container-number-cell">{onSelect&&rowSelecting?<UiSelect aria-label={'Номер КТК — строка '+(index+1)} value={row.containerId} onChange={event=>onSelect(row.key,event.target.value)}><option value="" hidden disabled />{options.map(option=><option key={option.id} value={option.id} disabled={row.containerId!==option.id&&(selectedIds??rows.map(item=>item.containerId)).includes(option.id)}>{option.name}</option>)}</UiSelect>:<span>{row.name}</span>}
+          {row.visitLookup && <span role="status">Загружаем груз и ЗПУ…</span>}
+          {row.visitError && <span role="alert">{row.visitError}</span>}</td>
       {showPhysicalAttributes&&<><td>{row.containerType?containerTypeLabel(row.containerType):'—'}</td><td>{mass(row.tareWeight)}</td><td>{mass(row.grossWeight)}</td><td>{mass(row.loadCapacity)}</td></>}
       <td>{rowEditing&&!ownerReadOnly?select(row,'Собственник КТК',references[0],row.ownerClientName):<span className="container-readonly" title={ownerName||undefined}>{ownerName||(liveOwner&&row.containerId?(loading?'Загрузка…':stockError?'Не удалось обновить':'—'):'—')}</span>}</td>
       {rowEditing && !railwayReceiving ?
         <td colSpan={railwayShipping ? 2 : 1}><SealEditor label={row.name || 'КТК ' + (index + 1)}
-          disabled={!row.containerId || (railwayShipping && (referenceLoading || !!referenceError))}
+          disabled={!!row.visitLookup || !!row.visitError || !row.containerId || (railwayShipping && (referenceLoading || !!referenceError))}
           sealTypes={railwayShipping ? references[1] : undefined} seals={row.zpu}
           onChange={zpu => onChange?.(row.key, { zpu })} /></td>
         : <>
@@ -145,7 +149,7 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
       {showSealType && <td><WaybillZpuColumn row={row} field="zpuType" /></td>}
       </>}
 
-      <td className="container-empty-cell"><UiInput type="checkbox" aria-label={'Порожний — '+(row.name||'строка '+(index+1))} checked={row.empty} disabled={!row.containerId||!allowEmptyEdit||row.readOnly||!!selectableKeys&&!selectableKeys.includes(row.key)} onChange={event=>onChange?.(row.key,{empty:event.target.checked})}/></td>
+      <td className="container-empty-cell"><UiInput type="checkbox" aria-label={'Порожний — '+(row.name||'строка '+(index+1))} checked={row.empty} disabled={!!row.visitLookup||!!row.visitError||!row.containerId||!allowEmptyEdit||row.readOnly||!!selectableKeys&&!selectableKeys.includes(row.key)} onChange={event=>onChange?.(row.key,{empty:event.target.checked})}/></td>
       <td><ContainerStatusBadge status={row.containerStatus??currentStock?.status}/></td>
       {showActions&&<td>{onRemove&&(!removableKeys||removableKeys.includes(row.key))&&<button type="button" className="row-clear-button" aria-label={'Удалить КТК — строка '+(index+1)} onClick={()=>onRemove(row.key)}>×</button>}</td>}
     </tr>

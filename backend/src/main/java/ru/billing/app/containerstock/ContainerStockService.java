@@ -112,6 +112,16 @@ public class ContainerStockService {
         }
         if (!conflicts.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "CONTAINER_RESERVATION_CONFLICT",
                 conflicts.detail(), conflicts.originalMessage());
+        if (!receiving && !rows.isEmpty()) {
+            var changed = jdbc.query("""
+                select c.code from shipping_order_container sc join container c on c.id=sc.container_id
+                left join container_visit_state_current cur on cur.container_id=sc.container_id
+                where sc.shipping_order_id=? and sc.container_visit_state_id is distinct from cur.container_visit_state_id
+                order by c.code
+                """, (rs,n) -> rs.getString(1), order);
+            if (!changed.isEmpty()) throw error("CONTAINER_VISIT_STATE_CHANGED",
+                    "Обновите груз и ЗПУ в черновике вывоза для КТК " + String.join(", ", changed));
+        }
         for(var row:rows) {
             tasks.change(row,null,"UPLOADED");
             State old=state(row.container());

@@ -67,6 +67,12 @@ public class ShippingOrderService {
         return store.findPage(page, size, query, status);
     }
 
+    @Transactional
+    public OrderDetails refreshVisitState(UUID id, UUID containerId, UUID stateId) {
+        store.refreshVisitState(id, containerId, stateId);
+        return store.findById(id);
+    }
+
     @Transactional(readOnly = true)
     public OrderDetails findById(UUID id) {
         return store.findById(id);

@@ -46,8 +46,9 @@ const available = sql(`select c.id from container c left join container_owner o 
 assert.equal(available.length, 2, 'Expected two available standard 20-foot containers to receive')
 const [emptyId, loadedId] = available.map(id => id.trim())
 const empty = { containerId: emptyId, empty: true }
+const hazardClassId = sql('select id from danger_class order by id limit 1')
 const realItems = [
-  { etsngCodeId: codes[0].id, wightGross: 123.501, wightNet: 100.125 },
+  { etsngCodeId: codes[0].id, wightGross: 123.501, wightNet: 100.125, hazardClassId },
   { etsngCodeId: codes[1].id, weight: 37.25 }, // legacy gross field, net remains unknown
 ]
 const seals = [{ zpu: '0003' }, { zpu: '0059' }]
@@ -154,8 +155,72 @@ async function confirm(routeType, orderId) {
     transportType: 'VEHICLE', orderIds: [orderId], carrierId: carrier.id, driverId: driver.id, vehicleId: vehicle.id }, 201)
   await api('/api/routes/' + route.id + '/confirm', 'POST', {})
 }
+const stateFor = async id => (await api('/api/containers/' + id + '/visit-state')).state
+const history = id => api('/api/container-visits/' + id + '/states')
+const refresh = (orderId, id, stateId, expected = 200) =>
+  api(shippingPath + '/' + orderId + '/containers/' + id + '/refresh-visit-state', 'POST', { containerVisitStateId: stateId }, expected)
+assert.ok(!await stateFor(loadedId))
 await confirm('RECEIVING', receipt.id)
+assert.ok(!await stateFor(loadedId))
+const row = (await api(receiptUrl)).containers.find(c => c.containerId === loadedId)
+const unload = { _id: row.taskId, _order: receipt.id, orderNumber: String(receipt.code), site: area.name, source: 'TOS',
+  eventName: 'Выгрузка завершена', eventCode: 'UNLOAD_FINISH', eventDateTime: (await api('/api/application-clock')).now,
+  cargoResult: [{ cargoNumber: row.containerName, cargoType: 'Контейнер 20', qty: 1, active: true,
+    transportType: 'АВТО', transportNumber: vehicle.code }] }
+for (let i = 0; i < 2; ++i) {
+  const result = await api('/datareon/event', 'POST', unload)
+  assert.equal(result.status, 'DONE', result.details)
+}
+assert.equal((await api(receiptUrl)).status, 'ACCEPTED')
+assert.ok(!await stateFor(emptyId))
+const arrival = await stateFor(loadedId)
+assert.equal(arrival.operationType, 'ARRIVAL')
+assert.equal(arrival.versionNo, 1)
+assert.equal(Date.parse(arrival.occurredAt), Date.parse(unload.eventDateTime))
+assert.deepEqual(arrival.zpu, seals)
+assert.equal(arrival.cargoItems.length, 2)
+assert.equal(arrival.cargoItems.find(i => i.etsngCodeId === codes[0].id).hazardClassId, hazardClassId)
+assert.deepEqual(await history(arrival.containerVisitId), [arrival])
 await api(receiptUrl + '/events', 'POST', { eventCode: 'UNLOAD_FINISH' })
+assert.equal((await stateFor(loadedId)).id, arrival.id)
+const emptyState = await stateFor(emptyId)
+assert.ok(emptyState.empty && !emptyState.cargoItems.length)
+assert.equal(sql(`select count(*) from container_visit_state_item where container_visit_state_id='${emptyState.id}'
+  and etsng_code_id=empty_container_etsng_id() and wight_gross=0 and danger_class_id is null`), '1')
+const refreshed = await refresh(departure.id, loadedId, arrival.id)
+assertComposition('shipping', refreshed.containers)
+assertVehicleSeals('shipping', refreshed.containers.find(c => c.containerId === loadedId), seals)
+assert.equal((await refresh(departure.id, loadedId, emptyState.id, 409)).code, 'CONTAINER_VISIT_STATE_CHANGED')
+const trainDraft = await refresh(train.id, loadedId, arrival.id)
+assertComposition('shipping', trainDraft.railwayCarriages[0].containers)
+const draft = await api(shippingPath, 'POST', { ...shipping,
+  containers: [{ ...loaded, containerVisitStateId: arrival.id }] }, 201)
+assert.equal((await api(shippingPath + '/' + draft.id)).containers[0].containerVisitStateId, arrival.id)
+const { route: outgoing } = await api('/api/routes', 'POST', { routeType: 'SHIPPING', departureAt: clock.now,
+  terminalAreaId: area.id, transportType: 'VEHICLE', orderIds: [draft.id],
+  carrierId: carrier.id, driverId: driver.id, vehicleId: vehicle.id }, 201)
+// Simulate a later unstuffing without changing either source document.
+const next = randomUUID()
+sql(`with version as (insert into container_visit_state (id,container_visit_id,version_no,operation_type,occurred_at)
+  values ('${next}','${arrival.containerVisitId}',2,'UNSTUFFING',billing_now()) returning id)
+  insert into container_visit_state_item(container_visit_state_id,etsng_code_id,wight_gross)
+  select id,empty_container_etsng_id(),0 from version`)
+assert.equal((await api('/api/routes/' + outgoing.id + '/confirm', 'POST', {}, 409)).code, 'CONTAINER_VISIT_STATE_CHANGED')
+const changed = (await api(shippingPath + '/' + draft.id)).containers[0]
+assert.equal(changed.availableVisitStateId, next)
+assert.equal(changed.containerVisitStateId, arrival.id)
+assert.equal(changed.cargoItems.length, 2)
+const updated = await refresh(draft.id, loadedId, next)
+assertEmpty('shipping', updated.containers[0])
+assert.deepEqual(updated.containers[0].zpu, [])
+assert.deepEqual((await history(arrival.containerVisitId)).map(s => s.id), [arrival.id, next])
+await api('/api/routes/' + outgoing.id + '/confirm', 'POST', {})
+await refresh(draft.id, loadedId, next, 409)
+await api(shippingPath + '/' + draft.id + '/events', 'POST', { eventCode: 'LOAD_FINISH' })
+assert.ok(!await stateFor(loadedId))
+await api(shippingPath + '/' + draft.id + '/cancellation', 'POST', { expectedStatus: 'DONE' })
+assert.equal((await stateFor(loadedId)).id, next)
+console.log('Passed: per-KTK arrival, duplicate UNLOAD_FINISH, history, version conflict, refresh, departure and reopening.')
 const plan = await api(shippingPath, 'POST', { ...shipping, fillingType: 'NONE_CONTAINER',
   containerQuantities: [{ type: 'STANDARD_20', quantity: 1, empty: true, ownerClientId: contract.clientId }] }, 201)
 await confirm('SHIPPING', plan.id)
@@ -173,3 +238,58 @@ assert.equal(actualRows.length, 1)
 assertEmpty('shipping', actualRows[0])
 assertVehicleSeals('shipping', actualRows[0], seals)
 console.log('Passed: multiple vehicle seals, rail seal types, independent gross/net weights, receiving, numbered vehicle and railway shipping, draft addition, mixed cargo validation, duplicate TOS LOAD_FINISH.')
+
+async function checkRailVisit() {
+  const wagonIds = sql(`select id from railway_carriage w where not exists (
+    select from waybill_railway_carriage wr where wr.railway_carriage_id=w.id) order by id limit 3`).split('\n').map(x => x.trim())
+  const ids = sql(`select c.id from container c where c.container_type='STANDARD_20' and c.weight>0
+    and not exists(select from container_owner o where o.container_id=c.id)
+    and not exists(select from waybill_container wc where wc.container_id=c.id) order by id limit 5`).split('\n').map(x => x.trim())
+  assert.equal(ids.length, 5)
+  const types = await api('/api/references/seal-types')
+  const typed = [{ zpu: '031', sealTypeId: types[0].id }, { zpu: '042', sealTypeId: types[1].id }]
+  const [dangerProductId, classId] = sql('select id,danger_class_id from danger_product where danger_class_id is not null limit 1').split('|')
+  const railRow = (index, net, zpu) => ({ containerId: ids[index], zpu,
+    grossWeight: Number(sql(`select weight from container where id='${ids[index]}'`)) + net, owner: 'QA' })
+  const bill = (railwayCarriageId, containers, products) => api('/api/waybills', 'POST',
+    { departureStation: 1001, destinationStation: 2001, payer: 'ФИТ', products,
+      railwayCarriages: [{ railwayCarriageId, containers }] }, 201)
+  const goods = { etsngCodeId: codes[0].id, dangerProductId }
+  const single = await bill(wagonIds[0], [railRow(0, 100.5), railRow(1, 300.75)],
+    [{ ...goods, weight: 401.25 }])
+  const mixed = await bill(wagonIds[1], [railRow(2, 0), railRow(3, 111.25)],
+    [{ etsngCodeId: codes[1].id, weight: 111.25 }])
+  const multiId = ids[4]
+  const multi = await bill(wagonIds[2], [railRow(4, 30.875, typed)],
+    [{ ...goods, weight: 10.125 }, { etsngCodeId: codes[1].id, weight: 20.75 }])
+  const receipt = await api(receivingPath, 'POST', { ...receiving, transportType: 'RAILWAY',
+    defaultRailwayCarriageOwnerId: contract.clientId, waybillIds: [single.id, mixed.id, multi.id] }, 201)
+  const { route } = await api('/api/routes', 'POST', { routeType: 'RECEIVING', departureAt: clock.now,
+    terminalAreaId: area.id, transportType: 'RAILWAY', orderIds: [receipt.id] }, 201)
+  await api('/api/routes/' + route.id + '/confirm', 'POST', {})
+  assert.ok(!await stateFor(multiId))
+  await api(receivingPath + '/' + receipt.id + '/events', 'POST', { eventCode: 'UNLOAD_FINISH' })
+  const choices = await api('/api/references/containers?limit=1&includeOpenVisits=true')
+  assert.ok(ids.every(id => choices.some(c => c.id === id)))
+  assert.equal(new Set(choices.map(c => c.id)).size, choices.length)
+  const states = await Promise.all(ids.map(stateFor))
+  assert.deepEqual(states.map(s => s.cargoItems.map(i => i.wightGross).sort((a,b) => a-b)),
+    [[100.5], [300.75], [], [111.25], [10.125, 20.75]])
+  assert.equal(states[2].empty, true)
+  assert.ok(states.every(s => s.cargoItems.every(i => !('dangerProductId' in i) && i.wightNet == null)))
+  const content = states[4]
+  assert.equal(content.cargoItems.find(i => i.etsngCodeId === codes[0].id).hazardClassId, classId)
+  assert.deepEqual(content.zpu.map(({zpu,sealTypeId}) => ({zpu,sealTypeId})), typed)
+  for (const railway of [false, true]) {
+    const manual = [{ containerId: multiId, empty: true }]
+    const order = await api(shippingPath, 'POST', railway ? rail(manual) : { ...shipping, containers: manual }, 201)
+    const updated = await refresh(order.id, multiId, content.id)
+    const [row] = railway ? updated.railwayCarriages[0].containers : updated.containers
+    assert.equal(row.containerVisitStateId, content.id)
+    assert.equal(row.empty, false)
+    assert.equal(row.cargoItems.length, 2)
+    assert.deepEqual(row.zpu, railway ? content.zpu : typed.map(({ zpu }) => ({ zpu })))
+  }
+  console.log('Passed: rail per-KTK mass, mixed empty/loaded, two products, hazard class and seal type conversion.')
+}
+await checkRailVisit()

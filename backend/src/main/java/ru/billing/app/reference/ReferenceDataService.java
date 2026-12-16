@@ -109,6 +109,19 @@ public class ReferenceDataService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CONTAINER_NOT_FOUND", "КТК не найден"));
     }
 
+    // Keep the manual selection and add every open visit, even beyond the reference page.
+    public List<ContainerReferenceOption> findShippingContainers(String query, Integer requestedLimit) {
+        String search = "%" + (query == null ? "" : query.trim()) + "%";
+        return jdbcTemplate.query(CONTAINER_SELECT + """
+                where lower(code) like lower(?) and id in (
+                    (select id from container where lower(code) like lower(?) order by code limit ?)
+                    union all
+                    select container_id from container_visit
+                    where shipping_container_owner_history_id is null and cancellation_container_owner_history_id is null
+                ) order by code
+                """, CONTAINER_ROW, search, search, normalizedLimit(requestedLimit));
+    }
+
     public List<ContainerReferenceOption> findContainers(String query, Integer requestedLimit) {
         int limit = normalizedLimit(requestedLimit);
         String search = query == null ? "" : query.trim();

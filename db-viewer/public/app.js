@@ -9,6 +9,8 @@ const labels = {
   waybill: 'Накладные', waybill_container: 'КТК накладных', waybill_railway_carriage: 'Вагоны накладных',
   container: 'Справочник КТК', container_owner: 'Складское состояние КТК', container_visit: 'Визиты receiving → shipping', container_period: 'Периоды собственников',
   container_owner_history: 'История КТК',
+  container_visit_state: 'Состояния визита КТК', container_visit_state_item: 'Грузы состояния визита',
+  container_visit_state_zpu: 'ЗПУ состояния визита',
   inbound_event: 'Входящие события TOS', inbound_event_config: 'Обработчики событий TOS',
   railway_carriage_owner: 'Регистр вагонов', railway_carriage_owner_history: 'Складские операции вагонов',
   seal_type: 'Типы ЗПУ', waybill_zpu: 'ЗПУ КТК накладной',

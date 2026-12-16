@@ -57,7 +57,8 @@ final class OrderRowMapper {
                 row.getObject("owner_container_id", UUID.class), row.getString("owner_container_name"),
                 sealNumbers, sealTypeId, sealTypeName,
                 cargo == null ? List.of() : List.of(cargo), row.getString("container_status"),
-                row.getObject("task_id", UUID.class), row.getString("container_type"), zpu
+                row.getObject("task_id", UUID.class), row.getString("container_type"), zpu,
+                row.getObject("container_visit_state_id", UUID.class), row.getObject("available_visit_state_id", UUID.class)
         );
     }
 

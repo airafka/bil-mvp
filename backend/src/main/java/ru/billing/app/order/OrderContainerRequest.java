@@ -28,12 +28,18 @@ public record OrderContainerRequest(
         String sealNumbers,
         @JsonProperty(value = "sealTypeId", access = JsonProperty.Access.WRITE_ONLY) @JsonAlias("sealType") JsonNode legacyRailwaySealType,
         java.util.List<@Valid CargoRequest> cargoItems,
-        java.util.List<@NotNull @Valid WaybillZpu> zpu
+        java.util.List<@NotNull @Valid WaybillZpu> zpu,
+        UUID containerVisitStateId
 ) {
     public OrderContainerRequest {
         sealNumbers = sealNumbers == null || sealNumbers.isBlank() ? null : sealNumbers.trim();
         cargoItems = cargoItems == null ? (cargo == null ? java.util.List.of() : java.util.List.of(cargo)) : java.util.List.copyOf(cargoItems);
         if (cargo == null && !cargoItems.isEmpty()) cargo = cargoItems.getFirst();
+    }
+    public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo, UUID ownerClientId,
+                                 String sealNumbers, JsonNode legacyRailwaySealType,
+                                 java.util.List<CargoRequest> cargoItems, java.util.List<WaybillZpu> zpu) {
+        this(containerId, empty, cargo, ownerClientId, sealNumbers, legacyRailwaySealType, cargoItems, zpu, null);
     }
     public OrderContainerRequest(UUID containerId, Boolean empty, CargoRequest cargo) {
         this(containerId, empty, cargo, null, null, null, null, null);

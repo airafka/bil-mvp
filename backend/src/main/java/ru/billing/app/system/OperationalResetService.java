@@ -21,6 +21,7 @@ import ru.billing.app.error.ApiException;
 public class OperationalResetService {
     static final List<String> CLEARED = List.of(
         "container_owner", "container_owner_history", "container_period", "container_visit",
+        "container_visit_state", "container_visit_state_item", "container_visit_state_zpu",
         "railway_carriage_owner_history", "inbound_event", "shipping_order_container_qty",
         "receiving_order", "receiving_order_container",
         "receiving_order_container_item", "receiving_order_container_zpu", "route", "service_order", "service_order_container", "outbound_data",
