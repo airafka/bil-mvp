@@ -38,17 +38,17 @@ public class ReceivingOrderStore {
     }
 
     void insertContainer(UUID orderId, OrderContainerRequest container, UUID defaultOwner) {
-        if (container.zpu() != null) throw new ApiException(HttpStatus.BAD_REQUEST, "ZPU_RAILWAY_SHIPPING_ONLY",
-                "Список ЗПУ доступен только для ЖД-вывоза");
+        var seals = OrderZpuStore.vehicleSeals(container.zpu(), container.sealNumbers());
         UUID orderContainerId = UUID.randomUUID();
         jdbcTemplate.update(
                 "insert into receiving_order_container "
-                        + "(id, receiving_order_id, container_id, empty, owner_container_id, seal_numbers) values (?, ?, ?, ?, ?, ?)",
+                        + "(id, receiving_order_id, container_id, empty, owner_container_id) values (?, ?, ?, ?, ?)",
                 orderContainerId,
                 orderId,
                 container.containerId(),
-                container.empty(), container.ownerClientId() == null ? defaultOwner : container.ownerClientId(), container.sealNumbers()
+                container.empty(), container.ownerClientId() == null ? defaultOwner : container.ownerClientId()
         );
+        OrderZpuStore.RECEIVING.add(jdbcTemplate, orderContainerId, seals);
         for (var cargo : container.cargoItems()) OrderCargoStore.RECEIVING.insert(jdbcTemplate, orderContainerId, cargo);
     }
 
@@ -183,7 +183,9 @@ public class ReceivingOrderStore {
         List<OrderContainerDetails> containers = headers.getFirst().transportType() == TransportType.RAILWAY ? loadRailwayContainers(id) : jdbcTemplate.query(
                 """
                 select oc.id as task_id, c.container_type, oc.container_id, c.code as container_name, oc.empty,
-                       oc.owner_container_id, owner.name as owner_container_name, oc.seal_numbers,
+                       oc.owner_container_id, owner.name as owner_container_name,
+                       array(select z.zpu from receiving_order_container_zpu z
+                             where z.receiving_order_container_id = oc.id order by z.zpu, z.id) as zpu_numbers,
                        item.id as item_id, item.danger_class_id, hc.code as danger_class_name,
                        item.etsng_code_id, e.code as etsng_code_name, item.wight_gross, item.wight_net, coalesce(stock.status,'DEPARTED') as container_status
                 from receiving_order_container oc
@@ -197,7 +199,7 @@ public class ReceivingOrderStore {
                 where oc.receiving_order_id = ?
                 order by c.code, item.id
                 """,
-                (resultSet, rowNumber) -> container(resultSet),
+                (resultSet, rowNumber) -> OrderRowMapper.vehicleContainer(resultSet),
                 id
         );
 
@@ -231,8 +233,6 @@ public class ReceivingOrderStore {
     }
 
     public void updateContainerAttributes(UUID id, UpdateOrderContainersRequest request) {
-        if (request.containers().stream().anyMatch(c -> c.zpu() != null))
-            throw new ApiException(HttpStatus.BAD_REQUEST, "ZPU_RAILWAY_SHIPPING_ONLY", "ЗПУ ЖД-поставки задаются в накладной");
         var headers = jdbcTemplate.query("select order_status as status, transport_type from receiving_order where id = ? for update",
                 (rs, row) -> List.of(rs.getString("status"), rs.getString("transport_type")), id);
         if (headers.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Заявка не найдена");
@@ -250,7 +250,7 @@ public class ReceivingOrderStore {
             }
 
             for (var c : request.containers()) {
-                if (c.sealNumbers() != null || !c.cargoItems().isEmpty()
+                if (c.zpu() != null || (c.sealNumbers() != null && !c.sealNumbers().isBlank()) || !c.cargoItems().isEmpty()
                         || (c.legacyRailwaySealType() != null && !c.legacyRailwaySealType().isNull()))
                     throw new ApiException(HttpStatus.BAD_REQUEST,"WAYBILL_ATTRIBUTES_READ_ONLY","ЗПУ и класс опасности ЖД-поставки берутся из накладной");
                 int changed=jdbcTemplate.update("""
@@ -266,9 +266,11 @@ public class ReceivingOrderStore {
         var seen = new java.util.HashSet<UUID>();
         for (var c : request.containers()) {
             if (!seen.add(c.containerId())) throw new ApiException(HttpStatus.BAD_REQUEST, "DUPLICATE_CONTAINER", "КТК указан дважды");
-            int count = jdbcTemplate.update("update receiving_order_container set owner_container_id = coalesce(?::uuid,(select default_container_owner_id from receiving_order where id=?)), seal_numbers = ? where receiving_order_id = ? and container_id = ?",
-                    c.ownerClientId(), id, c.sealNumbers(), id, c.containerId());
+            int count = jdbcTemplate.update("update receiving_order_container set owner_container_id = coalesce(?::uuid,(select default_container_owner_id from receiving_order where id=?)) where receiving_order_id = ? and container_id = ?",
+                    c.ownerClientId(), id, id, c.containerId());
             if (count != 1) throw new ApiException(HttpStatus.NOT_FOUND, "ORDER_CONTAINER_NOT_FOUND", "КТК отсутствует в этой заявке");
+            OrderZpuStore.RECEIVING.replace(jdbcTemplate, id, c.containerId(),
+                    OrderZpuStore.vehicleSeals(c.zpu(), c.sealNumbers()));
             OrderCargoStore.RECEIVING.updateClasses(jdbcTemplate, id, c.containerId(), c.cargoItems());
         }
         if(request.defaultContainerOwnerId()!=null && !request.defaultContainerOwnerId().equals(previousDefault)) {

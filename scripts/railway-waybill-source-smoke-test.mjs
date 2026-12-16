@@ -18,7 +18,8 @@ assert.equal(detail.waybills[0].products[0].hazardClassName,'Неопасный 
 await api('/api/receiving-orders/'+id+'/containers',{containers:[{containerId:cid,ownerClientId:contract.clientId}]},200,'PATCH');
 assert.equal(sql(`select count(*) from receiving_order_container where receiving_order_id='${id}'`),'0','railway owner is not stored in auto receipt containers');
 assert.equal(sql(`select owner_container_id from waybill_container where container_id='${cid}'`),contract.clientId);
-sql(`update receiving_order_container set seal_numbers='STALE',empty=true where receiving_order_id='${id}'`);
+sql(`insert into receiving_order_container_zpu(id,receiving_order_container_id,zpu)
+  select gen_random_uuid(),id,'STALE' from receiving_order_container where receiving_order_id='${id}'`);
 detail=await api('/api/receiving-orders/'+id);
 assert.equal(detail.containers[0].sealNumbers,'000123');assert.equal(detail.containers[0].empty,false);
 assert.equal(detail.containers[0].ownerClientId,contract.clientId);

@@ -13,7 +13,7 @@ let clock = { date: '2026-09-15', fixedDate: '2026-09-15', mode: 'FIXED', timeZo
 let transport = 'VEHICLE', status = 'DRAFT', lookupMode = '', lookupCount = 0;
 const held = [], errors = [], unexpected = [];
 const clients = ['А', 'Б', 'В'].map((name, index) => ({ id: 'owner-' + index, name: 'Собственник ' + name }));
-const saved = { containerId: 'saved', containerName: 'SAVED1234567', empty: false, ownerClientId: 'owner-0', ownerClientName: clients[0].name, sealNumbers: 'original', cargo: null, cargoItems: [], containerStatus: 'ON_TERMINAL' };
+const saved = { containerId: 'saved', containerName: 'SAVED1234567', empty: false, ownerClientId: 'owner-0', ownerClientName: clients[0].name, zpu: [{ zpu: 'original' }], cargo: null, cargoItems: [], containerStatus: 'ON_TERMINAL' };
 const order = () => ({ id: 'audit-order', code: 999, status, clientId: 'owner-0', clientName: clients[0].name, contractId: 'contract', contractName: 'Договор', terminalArea: { id: 'area', name: 'Площадка' },
   transportType: transport, fillingType: 'ALL', containers: transport === 'VEHICLE' ? [saved] : [], railwayCarriages: transport === 'RAILWAY' ? [{ railwayCarriageId: 'wagon', railwayCarriageCode: '12345678', containers: [saved] }] : [],
   waybills: [], containerQuantities: [], arrivalAt: null, departureAt: '2026-09-15T12:00:00', consignee: clients[0].name, consignor: null, returnOrders: [] });
@@ -89,13 +89,21 @@ async function main() {
     await fill('[aria-label="Грузополучатель"]', clients[2].name);
     await button('КТК');
     await wait('document.querySelector(".container-readonly")?.textContent==="Собственник А"');
-    await fill('[aria-label="Номера ЗПУ — SAVED1234567"]', 'manual-saved');
+    await fill('[aria-label="Номер ЗПУ 1 — SAVED1234567"]', 'manual-saved');
+    await click('[aria-label="Добавить ЗПУ — SAVED1234567"]');
+    await fill('[aria-label="Номер ЗПУ 2 — SAVED1234567"]', '000012');
+    await click('[aria-label="Добавить ЗПУ — SAVED1234567"]');
+    await click('[aria-label="Удалить ЗПУ 3 — SAVED1234567"]');
+    assert.equal(await evaluate('document.querySelectorAll(".waybill-seal-row").length'), 2);
+    assert.equal(await evaluate('document.querySelectorAll(".waybill-seal-row select").length'), transport === 'VEHICLE' ? 0 : 2);
     await button('⊕ Добавить');
     await fill('[aria-label="Номер КТК — строка 2"]', 'added');
-    await wait('document.querySelector(' + JSON.stringify('[aria-label="Номера ЗПУ — ADDED1234567"]') + ')');
-    await fill('[aria-label="Номера ЗПУ — ADDED1234567"]', 'manual-added');
-    await fill('[aria-label="Груз по ЕТСНГ — ADDED1234567"]', 'cargo');
-    await fill('[aria-label="Масса брутто, кг — ADDED1234567"]', '123.45');
+    await wait('document.querySelector(' + JSON.stringify('[aria-label="Номер ЗПУ 1 — ADDED1234567"]') + ')');
+    await fill('[aria-label="Номер ЗПУ 1 — ADDED1234567"]', 'manual-added');
+    await button('Груз');
+    await fill('[aria-label="Код ЕТСНГ: ADDED1234567, груз 1"]', 'cargo');
+    await fill('[aria-label="Масса брутто, кг: ADDED1234567, груз 1"]', '123.45');
+    await button('КТК');
     await wait('[...document.querySelectorAll(".container-readonly")].length===2 && [...document.querySelectorAll(".container-readonly")].every(e=>e.textContent==="Собственник А")');
     lookupMode = 'hold'; await setDate('2026-09-17');
     await wait('[...document.querySelectorAll(".container-readonly")].every(e=>e.textContent==="Загрузка…")');
@@ -114,11 +122,13 @@ async function main() {
     assert.deepEqual(await owners(), ['Не удалось обновить', 'Не удалось обновить']);
     await click('.order-container-section [role="alert"] button');
     await wait('[...document.querySelectorAll(".container-readonly")].every(e=>e.textContent==="Собственник В")');
-    assert.equal(await value('Номера ЗПУ — SAVED1234567'), 'manual-saved');
-    assert.equal(await value('Номера ЗПУ — ADDED1234567'), 'manual-added');
-    assert.equal(await value('Груз по ЕТСНГ — ADDED1234567'), 'cargo');
-    assert.equal(await value('Масса брутто, кг — ADDED1234567'), '123.45');
+    assert.equal(await value('Номер ЗПУ 1 — SAVED1234567'), 'manual-saved');
+    assert.equal(await value('Номер ЗПУ 1 — ADDED1234567'), 'manual-added');
+    assert.equal(await value('Номер ЗПУ 2 — SAVED1234567'), '000012');
     assert.equal(await value('Номер КТК — строка 2'), 'added');
+    await button('Груз');
+    assert.equal(await value('Код ЕТСНГ: ADDED1234567, груз 1'), 'cargo');
+    assert.equal(await value('Масса брутто, кг: ADDED1234567, груз 1'), '123.45');
     await button('Основное');
     assert.equal(await value('Дата и время вывоза'), '2030-12-31T15:45');
     assert.equal(await value('Грузополучатель'), clients[2].name);

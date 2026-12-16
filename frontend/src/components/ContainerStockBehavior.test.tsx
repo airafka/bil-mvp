@@ -52,7 +52,7 @@ describe('учёт собственников и ручные движения',
     expect(html).toContain('Текущий собственник')
     expect(html).not.toContain('aria-label="Собственник КТК — KTK"')
     expect(html).not.toContain('Тип ЗПУ')
-    expect(html).toContain('aria-label="Номера ЗПУ — KTK"')
+    expect(html).toContain('aria-label="Номер ЗПУ 1 — KTK"')
   })
   it('подтверждение транспортных заявок доступно только через рейс', () => {
     for (const apiPath of ['/api/receiving-orders', '/api/shipping-orders']) {

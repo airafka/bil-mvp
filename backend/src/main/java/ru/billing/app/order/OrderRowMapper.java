@@ -30,11 +30,19 @@ final class OrderRowMapper {
         );
     }
 
-    static OrderContainerDetails container(ResultSet row) throws SQLException {
-        return container(row, null);
+    static OrderContainerDetails vehicleContainer(ResultSet row) throws SQLException {
+        String[] numbers = (String[]) row.getArray("zpu_numbers").getArray();
+        var seals = java.util.Arrays.stream(numbers).map(number -> new WaybillZpu(number, null)).toList();
+        return container(row, seals, numbers.length == 0 ? null : String.join(", ", numbers), null, null);
     }
 
     static OrderContainerDetails container(ResultSet row, List<WaybillZpu> zpu) throws SQLException {
+        return container(row, zpu, row.getString("seal_numbers"), row.getObject("seal_type_id", UUID.class),
+                row.getString("seal_type_name"));
+    }
+
+    private static OrderContainerDetails container(ResultSet row, List<WaybillZpu> zpu, String sealNumbers,
+            UUID sealTypeId, String sealTypeName) throws SQLException {
         UUID etsngCodeId = row.getObject("etsng_code_id", UUID.class);
         OrderCargoDetails cargo = etsngCodeId == null ? null : new OrderCargoDetails(
                 row.getObject("item_id", UUID.class), etsngCodeId, row.getString("etsng_code_name"),
@@ -47,9 +55,7 @@ final class OrderRowMapper {
                 row.getBoolean("empty"),
                 cargo,
                 row.getObject("owner_container_id", UUID.class), row.getString("owner_container_name"),
-                row.getString("seal_numbers"),
-                zpu == null ? null : row.getObject("seal_type_id", UUID.class),
-                zpu == null ? null : row.getString("seal_type_name"),
+                sealNumbers, sealTypeId, sealTypeName,
                 cargo == null ? List.of() : List.of(cargo), row.getString("container_status"),
                 row.getObject("task_id", UUID.class), row.getString("container_type"), zpu
         );

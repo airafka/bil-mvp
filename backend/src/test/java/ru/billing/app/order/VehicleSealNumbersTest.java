@@ -21,10 +21,28 @@ class VehicleSealNumbersTest {
         new ReceivingOrderStore(jdbc).insertContainer(order, container, null);
         new ShippingOrderStore(jdbc).insertContainer(order, null, container);
 
-        verify(jdbc).update(startsWith("insert into receiving_order_container "), any(UUID.class), eq(order),
-                eq(container.containerId()), eq(true), isNull(), eq("0001, 0023"));
-        verify(jdbc).update(startsWith("insert into shipping_order_container "), any(UUID.class), eq(order),
-                isNull(), eq(container.containerId()), eq(true), isNull(), eq("0001, 0023"));
+        for (String table : new String[]{"receiving_order_container_zpu", "shipping_order_container_zpu"}) {
+            for (String number : new String[]{"0001", "0023"}) {
+                verify(jdbc).update(startsWith("insert into " + table), any(UUID.class), any(UUID.class), eq(number));
+            }
+        }
+        verify(jdbc, never()).update(contains("seal_type"), any(Object[].class));
+    }
+
+    @Test
+    void vehicleListPreservesLeadingZeroesAndDoesNotUseTypes() {
+        var container = json.readValue("""
+                {"containerId":"%s","empty":true,"zpu":[{"zpu":" 0008 "},{"zpu":"009"}]}
+                """.formatted(UUID.randomUUID()), OrderContainerRequest.class);
+        UUID order = UUID.randomUUID();
+        new ReceivingOrderStore(jdbc).insertContainer(order, container, null);
+        UUID shipping = new ShippingOrderStore(jdbc).insertContainer(order, null, container);
+        for (String number : new String[]{"0008", "009"}) {
+            verify(jdbc).update(startsWith("insert into receiving_order_container_zpu"), any(UUID.class),
+                    any(UUID.class), eq(number));
+            verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class),
+                    eq(shipping), eq(number));
+        }
         verify(jdbc, never()).update(contains("seal_type"), any(Object[].class));
     }
 

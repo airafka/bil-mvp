@@ -135,11 +135,13 @@ export function OrderContainerTable({ rows, bulkOwnerActionTarget, ownerOptions,
       <td className="container-number-cell">{onSelect&&rowSelecting?<UiSelect aria-label={'Номер КТК — строка '+(index+1)} value={row.containerId} onChange={event=>onSelect(row.key,event.target.value)}><option value="" hidden disabled />{options.map(option=><option key={option.id} value={option.id} disabled={row.containerId!==option.id&&(selectedIds??rows.map(item=>item.containerId)).includes(option.id)}>{option.name}</option>)}</UiSelect>:<span>{row.name}</span>}</td>
       {showPhysicalAttributes&&<><td>{row.containerType?containerTypeLabel(row.containerType):'—'}</td><td>{mass(row.tareWeight)}</td><td>{mass(row.grossWeight)}</td><td>{mass(row.loadCapacity)}</td></>}
       <td>{rowEditing&&!ownerReadOnly?select(row,'Собственник КТК',references[0],row.ownerClientName):<span className="container-readonly" title={ownerName||undefined}>{ownerName||(liveOwner&&row.containerId?(loading?'Загрузка…':stockError?'Не удалось обновить':'—'):'—')}</span>}</td>
-      {railwayShipping && rowEditing ?
-        <td colSpan={2}><SealEditor label={row.name || 'КТК ' + (index + 1)} disabled={!row.containerId || referenceLoading || !!referenceError}
-          sealTypes={references[1]} seals={row.zpu} onChange={zpu => onChange?.(row.key, { zpu })} /></td>
+      {rowEditing && !railwayReceiving ?
+        <td colSpan={railwayShipping ? 2 : 1}><SealEditor label={row.name || 'КТК ' + (index + 1)}
+          disabled={!row.containerId || (railwayShipping && (referenceLoading || !!referenceError))}
+          sealTypes={railwayShipping ? references[1] : undefined} seals={row.zpu}
+          onChange={zpu => onChange?.(row.key, { zpu })} /></td>
         : <>
-      <td>{rowEditing&&!railwayReceiving?<UiInput aria-label={'Номера ЗПУ — '+row.name} disabled={!row.containerId} value={row.sealNumbers??''} maxLength={1000} placeholder="Введите номера" onChange={event=>onChange?.(row.key,{sealNumbers:event.target.value})}/>:showSealType ? <WaybillZpuColumn row={row} field="zpu" /> : row.sealNumbers || '—'}</td>
+      <td><WaybillZpuColumn row={row} field="zpu" /></td>
       {showSealType && <td><WaybillZpuColumn row={row} field="zpuType" /></td>}
       </>}
 

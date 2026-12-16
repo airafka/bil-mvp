@@ -33,7 +33,7 @@ class ShippingOrderStoreTest {
         verify(jdbc).update(startsWith("insert into shipping_order_container_zpu"), any(UUID.class), eq(row), eq("002"), eq(second));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.insertContainer(UUID.randomUUID(), null, container))
                 .isInstanceOf(ru.billing.app.error.ApiException.class)
-                .extracting(e -> ((ru.billing.app.error.ApiException)e).getCode()).isEqualTo("ZPU_RAILWAY_SHIPPING_ONLY");
+                .extracting(e -> ((ru.billing.app.error.ApiException)e).getCode()).isEqualTo("VEHICLE_ZPU_TYPE_NOT_ALLOWED");
     }
 
     @Test

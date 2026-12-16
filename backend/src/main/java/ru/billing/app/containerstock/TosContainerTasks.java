@@ -2,7 +2,7 @@ package ru.billing.app.containerstock;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import ru.billing.app.order.OrderZpuStore;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -68,16 +68,16 @@ public class TosContainerTasks {
         String conflict = ContainerStockPolicy.reservationConflict(false, state.status());
         if (conflict != null) throw invalid(result.cargoNumber()+": "+conflict);
         jdbc.update("""
-                insert into shipping_order_container(id,shipping_order_id,container_id,container_owner_id,empty,seal_numbers,status,actual_quantity)
-                values(?,?,?,?,true,?,'UPLOADED',?)
-                """,event.taskId(),order,container,state.client(),seals(result),result.qty());
+                insert into shipping_order_container(id,shipping_order_id,container_id,container_owner_id,empty,status,actual_quantity)
+                values(?,?,?,?,true,'UPLOADED',?)
+                """,event.taskId(),order,container,state.client(),result.qty());
+        for (var seal : result.seals()) {
+            OrderZpuStore.SHIPPING.addNumber(jdbc, event.taskId(), seal.code());
+        }
         stock.transition(container,state.client(),"RESERVED_OUT",state.receiving(),order,order,"SHIPPING_ORDER",event.eventDateTime());
         stock.finishContainers("shipping-orders",order,container,event.eventDateTime());
     }
 
-    private String seals(TosEvent.Cargo cargo) {
-        return cargo.seals().stream().map(TosEvent.Seal::code).filter(s -> s!=null && !s.isBlank()).collect(Collectors.joining(", "));
-    }
 
     private ApiException missingTask(UUID task, boolean receiving) {
         boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("""

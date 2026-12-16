@@ -1,3 +1,5 @@
+import { SealEditor } from './SealEditor'
+import { WaybillZpuColumn } from './WaybillCompositionTable'
 import { Notification } from './Notification'
 import { useEffect, useState } from 'react'
 import type { ReceivingContainerAttributes as Attributes, ReferenceOption } from '../domain'
@@ -44,8 +46,8 @@ export function ReceivingContainerAttributes({ containers, onChange, hideOwner =
         {showState && <td>{index + 1}</td>}<td>{row.name}</td>
         {showState && !vehicleReceiving && <td><span className={`readonly-checkbox ${row.empty ? 'checked' : ''}`} aria-label={row.empty ? 'Порожний' : 'Гружёный'}>{row.empty && <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6 5 8.5 9.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span></td>}
         {!hideOwner && <td>{ownerAsText ? (editing ? <UiInput aria-label={'Собственник КТК — ' + row.name} maxLength={255} value={row.owner ?? ''} onChange={event => onChange?.(row.id, { owner: event.target.value })} /> : row.owner || '—') : editing && !ownerReadOnly ? select(row, 'Собственник КТК', references, row.ownerClientName) : row.ownerClientName || '—'}</td>}
-        <td>{editing ? <UiInput aria-label={'Номера ЗПУ — ' + row.name} maxLength={1000} value={row.sealNumbers ?? ''}
-          onChange={event => onChange?.(row.id, { sealNumbers: event.target.value })} placeholder="Номера через запятую" /> : row.sealNumbers ? (vehicleReceiving ? <span className="seal-pills">{row.sealNumbers.split(/[,;\n]+/).map((seal, i) => seal.trim() && <span className="seal-pill" key={i}>{seal.trim()}</span>)}</span> : row.sealNumbers) : '—'}</td>
+        <td>{editing ? <SealEditor label={row.name} seals={row.zpu} onChange={zpu => onChange?.(row.id, { zpu })} />
+          : <WaybillZpuColumn row={row} field="zpu" />}</td>
         {showState && vehicleReceiving && <td className="empty-state-column"><svg role="img" aria-label={row.empty ? 'Порожний' : 'Гружёный'} className={row.empty ? 'container-empty-icon' : 'container-loaded-icon'} width="20" height="20" viewBox="0 0 20 20" fill="none"><path d={row.empty ? 'M3 10 8 15 17 5' : 'M3 3 17 17 M17 3 3 17'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></td>}
       </tr>)}</tbody>
     </table></div>

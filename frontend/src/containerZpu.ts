@@ -6,6 +6,10 @@ export function validateZpu(seals: WaybillZpu[] | undefined, label: string, erro
   })
 }
 
+export function vehicleZpuPayload(seals: WaybillZpu[]) {
+  return seals.filter(seal => seal.zpu.trim()).map(seal => ({ zpu: seal.zpu.trim() }))
+}
+
 export function zpuPayload(seals: WaybillZpu[]) {
   return seals.filter(seal => seal.zpu.trim() || seal.sealTypeId)
     .map(seal => ({ zpu: seal.zpu.trim(), sealTypeId: seal.sealTypeId || null }))

@@ -1,4 +1,4 @@
-import { validateZpu, zpuPayload } from '../containerZpu'
+import { validateZpu, vehicleZpuPayload, zpuPayload } from '../containerZpu'
 import { Notification } from '../components/Notification'
 import { RailwayReceivingHierarchy } from '../components/RailwayReceivingHierarchy'
 import { withCargoItems } from '../orderForm'
@@ -231,10 +231,8 @@ function OrderCard({ config, orderId }: { config: OrderConfig; orderId: string }
       if (canEditMetadata || (canEditContainers && containerDraft.length) || canEditDefaultOwner || additions.length) {
         const updated = await updateOrderContainerAttributes(config.apiPath, order.id, containerDraft.map(row => ({
           containerId: row.containerId, ownerClientId: row.ownerClientId || null,
-          ...(isRailwayShipping ? {
-            ...(row.zpu !== numberedContainers.find(c => c.containerId === row.containerId)?.zpu && { zpu: zpuPayload(row.zpu ?? []) }),
-          } : {
-            sealNumbers: isRailwayReceiving ? null : row.sealNumbers?.trim() || null,
+          ...(!isRailwayReceiving && row.zpu !== numberedContainers.find(c => c.containerId === row.containerId)?.zpu && {
+            zpu: isRailwayShipping ? zpuPayload(row.zpu ?? []) : vehicleZpuPayload(row.zpu ?? []),
           }),
           ...(!isRailwayReceiving && { cargoItems: changedCargoClasses(row) }),
         })), canEditDefaultOwner ? defaultOwnerDraft : undefined, additions, canEditMetadata ? {

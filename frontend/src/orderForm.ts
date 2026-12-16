@@ -1,4 +1,4 @@
-import { validateZpu, zpuPayload } from './containerZpu'
+import { validateZpu, vehicleZpuPayload, zpuPayload } from './containerZpu'
 import { businessDateTimeToInstant } from './applicationClock'
 import type {
   ReferenceOption,
@@ -347,9 +347,7 @@ export function containerPayload(container: SelectedContainer, railwayShipping =
   return {
     containerId: container.id,
     ...(container.ownerClientId ? { ownerClientId: container.ownerClientId } : {}),
-    ...(railwayShipping ? container.zpu && { zpu: zpuPayload(container.zpu) } : {
-      ...(container.sealNumbers?.trim() ? { sealNumbers: container.sealNumbers.trim() } : {}),
-    }),
+    ...(container.zpu && { zpu: railwayShipping ? zpuPayload(container.zpu) : vehicleZpuPayload(container.zpu) }),
     ...(container.cargoItems !== undefined ? { cargoItems: items } : {}),
     empty: container.empty,
     cargo: items[0] ?? null,

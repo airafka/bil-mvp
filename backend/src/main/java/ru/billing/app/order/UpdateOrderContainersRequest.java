@@ -46,7 +46,7 @@ public record UpdateOrderContainersRequest(@NotNull List<@NotNull @Valid Attribu
         }
         public Attributes {
             cargoItems = cargoItems == null ? List.of() : List.copyOf(cargoItems);
-            sealNumbers = sealNumbers == null || sealNumbers.isBlank() ? null : sealNumbers.trim();
+            sealNumbers = sealNumbers == null ? null : sealNumbers.trim();
         }
     }
 }

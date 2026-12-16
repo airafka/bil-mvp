@@ -4,13 +4,15 @@ import { buildWaybillPayload, initialWaybillFormState, validateWaybillStep } fro
 
 describe('Container attributes', () => {
   it('preserves seal numbers including leading zeros in receiving and shipping', () => {
-    const attributes = { ownerClientId: 'owner', sealNumbers: '  0001, 0023  ' }
+    const attributes = { ownerClientId: 'owner', zpu: [{ zpu: '  0001' }, { zpu: '0023  ' }, { zpu: ' ' }] }
     const form = { ...initialOrderFormState, transportType: 'VEHICLE' as const,
       containers: [{ id: 'c', name: 'KTK', empty: true, etsngCodeId: '', weight: '', sealTypeId: 'old', ...attributes }] }
-    expect(buildPayload(form).containers[0]).toMatchObject({ ...attributes, sealNumbers: '0001, 0023', cargo: null })
+    const expected = [{ zpu: '0001' }, { zpu: '0023' }]
+    expect(buildPayload(form).containers[0]).toMatchObject({ zpu: expected, cargo: null })
+    expect(buildPayload(form).containers[0]).not.toHaveProperty('sealNumbers')
     expect(buildPayload(form).containers[0]).not.toHaveProperty('sealTypeId')
     expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('ownerClientId', 'owner')
-    expect(buildPayload(form, 'shipping').containers[0]).toHaveProperty('sealNumbers', '0001, 0023')
+    expect(buildPayload(form, 'shipping').containers[0].zpu).toEqual(expected)
   })
   it('keeps two independent cargo classes for the same ETSNG on road and rail', () => {
     const cargoItems = ['a', 'b'].map(hazardClassId => ({ etsngCodeId: 'same', weight: '100', hazardClassId }))
@@ -24,7 +26,7 @@ describe('Container attributes', () => {
       expect(row.cargo?.hazardClassId).toBe('a')
     }
   })
-  it('ships individual seals only by rail and excludes legacy seal fields from that payload', () => {
+  it('sends types only by rail and excludes legacy seal fields', () => {
     const zpu = [{ zpu: '0001', sealTypeId: 'type-a' }, { zpu: '0002', sealTypeId: 'type-b' }]
     const container = { id: 'c', name: 'KTK', empty: true, etsngCodeId: '', weight: '', zpu, sealNumbers: 'old', sealTypeId: 'old' }
     const form = { ...initialOrderFormState, transportType: 'RAILWAY' as const,
@@ -34,8 +36,8 @@ describe('Container attributes', () => {
     expect(rail).not.toHaveProperty('sealNumbers')
     expect(rail).not.toHaveProperty('sealTypeId')
     const auto = buildPayload({ ...form, transportType: 'VEHICLE', containers: [container] }, 'shipping').containers[0]
-    expect(auto).not.toHaveProperty('zpu')
-    expect(auto).toHaveProperty('sealNumbers', 'old')
+    expect(auto.zpu).toEqual([{ zpu: '0001' }, { zpu: '0002' }])
+    expect(auto).not.toHaveProperty('sealNumbers')
     expect(auto).not.toHaveProperty('sealTypeId')
   })
   it('keeps distinct attributes per waybill container and the common cargo', () => {

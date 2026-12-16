@@ -50,7 +50,8 @@ const realItems = [
   { etsngCodeId: codes[0].id, wightGross: 123.501, wightNet: 100.125 },
   { etsngCodeId: codes[1].id, weight: 37.25 }, // legacy gross field, net remains unknown
 ]
-const loaded = { containerId: loadedId, empty: false, cargoItems: realItems }
+const seals = [{ zpu: '0003' }, { zpu: '0059' }]
+const loaded = { containerId: loadedId, empty: false, cargoItems: realItems, zpu: seals }
 const common = { clientId: contract.clientId, contractId: contract.id, terminalAreaId: area.id, transportType: 'VEHICLE' }
 const clock = await api('/api/application-clock')
 const receiving = { ...common, defaultContainerOwnerId: contract.clientId, shipper: { id: contract.clientId }, planReceivingDateTime: clock.now }
@@ -87,6 +88,36 @@ function assertComposition(kind, rows) {
   assert.ok(realItems.some(item => item.etsngCodeId === physical.cargo.etsngCodeId))
 }
 
+function assertVehicleSeals(kind, row, expected) {
+  assert.deepEqual(row.zpu, expected)
+  assert.equal(row.sealNumbers ?? null, expected.map(s => s.zpu).join(', ') || null)
+  for (const key of ['sealTypeId', 'sealTypeName', 'sealType']) assert.ok(!(key in row))
+  const parent = kind + '_order_container'
+  const source = `from ${parent}_zpu where ${parent}_id='${row.taskId}'`
+  assert.equal(sql(`select string_agg(zpu, ',' order by zpu) ${source}`), expected.map(s => s.zpu).join(','))
+  if (kind === 'shipping') assert.equal(sql(`select count(seal_type_id) ${source}`), '0')
+}
+
+async function checkVehicleSeals(kind, url) {
+  const load = async () => (await api(url)).containers.find(row => row.containerId === loadedId)
+  const patch = (change, status = 200) => api(url + '/containers', 'PATCH',
+    { containers: [{ containerId: loadedId, ...change }] }, status)
+  assertVehicleSeals(kind, await load(), seals)
+  await patch({})
+  assertVehicleSeals(kind, await load(), seals)
+  await patch({ zpu: [{ zpu: '009', sealTypeId: randomUUID() }] }, 400)
+  await patch({ zpu: [{ zpu: '  ' }] }, 400)
+  await patch({ zpu: seals, sealNumbers: '009' }, 400)
+  assertVehicleSeals(kind, await load(), seals)
+  await patch({ zpu: [{ zpu: ' 0008 ' }] })
+  assertVehicleSeals(kind, await load(), [{ zpu: '0008' }])
+  await patch({ zpu: [] })
+  assertVehicleSeals(kind, await load(), [])
+  await patch({ sealNumbers: '0003; 0059' })
+  assertVehicleSeals(kind, await load(), seals)
+  assertComposition(kind, (await api(url)).containers)
+}
+
 const receipt = await api(receivingPath, 'POST', { ...receiving, containers: [empty] }, 201)
 const receiptUrl = receivingPath + '/' + receipt.id
 assertEmpty('receiving', (await api(receiptUrl)).containers[0])
@@ -95,8 +126,16 @@ assertComposition('receiving', (await api(receiptUrl)).containers)
 
 const departure = await api(shippingPath, 'POST', { ...shipping, containers: [empty, loaded] }, 201)
 assertComposition('shipping', (await api(shippingPath + '/' + departure.id)).containers)
-const train = await api(shippingPath, 'POST', rail([empty, loaded]), 201)
-assertComposition('shipping', (await api(shippingPath + '/' + train.id)).railwayCarriages[0].containers)
+await checkVehicleSeals('receiving', receiptUrl)
+await checkVehicleSeals('shipping', shippingPath + '/' + departure.id)
+const [sealType] = await api('/api/references/seal-types')
+const railLoaded = { ...loaded, zpu: [{ zpu: '0003', sealTypeId: sealType.id }, { zpu: '0059' }] }
+const train = await api(shippingPath, 'POST', rail([empty, railLoaded]), 201)
+const railRows = (await api(shippingPath + '/' + train.id)).railwayCarriages[0].containers
+const railSeals = railRows.find(row => row.containerId === loadedId).zpu
+assert.equal(railSeals[0].sealTypeId, sealType.id)
+assert.equal(railSeals[1].sealTypeId ?? null, null)
+assertComposition('shipping', railRows)
 
 const missingGross = { ...loaded, cargoItems: [{ etsngCodeId: codes[0].id, wightNet: 50 }] }
 await api(receivingPath, 'POST', { ...receiving, containers: [missingGross] }, 400)
@@ -124,7 +163,7 @@ const received = (await api(receiptUrl)).containers.find(row => row.containerId 
 const event = { _id: randomUUID(), _order: plan.id, orderNumber: String(plan.code), site: area.name, source: 'TOS',
   eventName: 'Погрузка завершена', eventCode: 'LOAD_FINISH', eventDateTime: (await api('/api/application-clock')).now,
   cargoResult: [{ cargoNumber: received.containerName, cargoType: 'Контейнер 20', qty: 1, active: true,
-    transportType: 'АВТО', transportNumber: vehicle.code }] }
+    seals: [{ code: '0003' }, { code: '0059' }], transportType: 'АВТО', transportNumber: vehicle.code }] }
 for (let attempt = 0; attempt < 2; attempt++) {
   const result = await api('/datareon/event', 'POST', event)
   assert.equal(result.status, 'DONE', result.details)
@@ -132,4 +171,5 @@ for (let attempt = 0; attempt < 2; attempt++) {
 const actualRows = (await api(shippingPath + '/' + plan.id)).containers
 assert.equal(actualRows.length, 1)
 assertEmpty('shipping', actualRows[0])
-console.log('Passed: independent gross/net weights, receiving, numbered vehicle and railway shipping, draft addition, mixed cargo validation, duplicate TOS LOAD_FINISH.')
+assertVehicleSeals('shipping', actualRows[0], seals)
+console.log('Passed: multiple vehicle seals, rail seal types, independent gross/net weights, receiving, numbered vehicle and railway shipping, draft addition, mixed cargo validation, duplicate TOS LOAD_FINISH.')
